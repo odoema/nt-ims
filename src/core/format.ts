@@ -27,6 +27,7 @@ export const JOURNAL_LABEL: Record<string, string> = {
   PRODUCTION: 'Received from production', DISPATCH: 'Dispatched', SALE: 'Quick sale', CUSTOMER_RETURN: 'Customer return',
   DAMAGE: 'Damaged', EXPIRED: 'Expired', WASTAGE: 'Wastage', CORRECTION: 'Stock correction',
 };
+export const OUTLET_LABEL: Record<string, string> = { SENT: 'Sent to outlet', SOLD: 'Sold', BACK: 'Came back', COUNT: 'Count', UNDONE: 'Sale undone' };
 export const STATUS_LABEL: Record<string, string> = {
   planned: 'Planned', in_progress: 'In production', qc: 'Awaiting quality check', completed: 'Completed',
   rejected: 'Rejected', cancelled: 'Cancelled', draft: 'Awaiting approval', approved: 'Approved',

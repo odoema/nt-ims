@@ -34,6 +34,18 @@
 
 The **Dispatch book** tab shows the same columns as the paper book. Use **Copy from paper book** for old entries. They do not change stock.
 
+## Outlets that sell for us
+
+Use **Outlets** for people and shops that hold our goods and pay as they sell.
+
+1. **First time:** add the outlet under Contacts. Then **Count an outlet** and enter what is on its shelf today.
+2. **Send goods to an outlet.** The pieces leave the store and join the outlet's balance. This is not a sale.
+3. **Record sales** when the outlet reports. Enter what was sold, the price and what was paid. Anything unpaid stays on its balance.
+4. **Goods came back** returns pieces to the store. Damaged ones are written off.
+5. **Count** the outlet from time to time. Differences are kept in its history.
+
+A sale entered by mistake can be undone from the order. If money was recorded, reverse the payment first.
+
 ## Who can do what
 
 | Role | Main work |

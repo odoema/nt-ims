@@ -253,6 +253,7 @@ export async function returnDispatch(ctx: Ctx, no: string, v: { good: Record<str
   if (!v.reason.trim()) fail('Give the reason for the return.');
   return act(ctx, async (t) => {
     const d = await t.must<Dispatch>(`dispatches/${no}`, 'Dispatch');
+    if (d.outlet) fail('These goods belong to an outlet. Record the return on the Outlets page.');
     if (d.legacy || ['pending', 'cancelled'].includes(d.status)) fail('Only goods sent through the system can be returned here.');
     const o = await t.must<Order>(`orders/${d.orderId}`, 'Order');
     const orderLines = structuredClone(o.lines);

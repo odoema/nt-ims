@@ -136,13 +136,14 @@ export interface Intake extends Meta {
 export interface OrderLine {
   p: string; name: string; qty: number; list: number; price: number;
   reserved: number; preparing: number; dispatched: number; returned: number;
+  lots?: LotUse[]; // kept on outlet sales, which have no dispatch of their own
 }
 export type OrderStatus = 'pending' | 'part_dispatched' | 'completed' | 'cancelled';
 export interface Order extends Meta {
   customerId: string; customerName: string; date: string; due?: string | null; destination?: string | null;
   lines: OrderLine[]; subtotal: number; discount: number; total: number;
   paid: number; returnsValue: number; cogs: number;
-  status: OrderStatus; counter?: boolean; notes?: string | null; cancelReason?: string | null;
+  status: OrderStatus; counter?: boolean; outlet?: boolean; notes?: string | null; cancelReason?: string | null;
 }
 
 export interface Payment extends Meta {
@@ -163,8 +164,17 @@ export interface Dispatch extends Meta {
   parcelRef?: string | null; authorizedBy?: string | null; recipient?: string | null; deliveredOn?: string | null;
   remarks?: string | null; photos: { id: string; kind: string }[];
   /** Copied from the paper dispatch book. Goods had already left, so stock is not touched. */
-  transportCost?: number; counter?: boolean;
+  transportCost?: number; counter?: boolean; outlet?: boolean;
   legacy?: boolean; signedBy?: string | null;
+}
+
+/** Goods of ours on someone else's shelf. Not sold until the outlet reports the sale. */
+export interface Outlet extends Meta { name: string; qty: number; stock: Record<string, { name: string; qty: number; lots: LotUse[] }> }
+export type OutletEventType = 'SENT' | 'SOLD' | 'BACK' | 'COUNT' | 'UNDONE';
+export interface OutletEvent extends Meta {
+  type: OutletEventType; outletId: string; outletName: string; date: string; ref: string; note: string; prev: number; bal: number;
+  /** value is the sale amount on SOLD and UNDONE, and cost on the others */
+  lines: { p: string; name: string; d: number; bal: number; value: number }[];
 }
 
 export type JournalType =

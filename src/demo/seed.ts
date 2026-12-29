@@ -1,3 +1,4 @@
+import { outletSale, sendToOutlet } from '../core/flows/outlets';
 import { MemoryDb } from '../core/db-memory';
 import type { Ctx } from '../core/engine';
 import type { AppUser } from '../core/types';
@@ -109,6 +110,8 @@ export async function buildDemo(): Promise<MemoryDb> {
   const running = await planProduction(ctx, { formulaId: f1, qty: 150, date: day(0), responsible: 'Sample Operator' });
   await startProduction(ctx, running);
   await planProduction(ctx, { formulaId: f3, qty: 60, date: addDays(today(), 2), responsible: 'Sample Operator' });
+  await sendToOutlet(ctx, { outletId: customers[1], date: day(8), lines: [{ p: 'SOAP-TM', qty: 20 }, { p: 'CREAM-ANT', qty: 6 }], method: 'Bus parcel', vehicle: '', driver: '', parcelRef: 'P-4502', transportCost: 5000, remarks: '' });
+  await outletSale(ctx, { outletId: customers[1], date: day(3), lines: [{ p: 'SOAP-TM', qty: 7, price: 5000 }], paid: 20000, method: 'MTN Mobile Money', ref: '', notes: '' });
   shift = 0;
   return db;
 }

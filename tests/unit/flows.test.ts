@@ -9,6 +9,8 @@ import { decideAdjustment, saveMaterial, saveProduct, submitAdjustment } from '.
 import { approvePurchase, createPurchase, receiveGoods, savePartner, testGoods } from '../../src/core/flows/purchasing';
 import { cancelProduction, finishProduction, inspectBatch, planProduction, saveFormula, scaleFormula, startProduction } from '../../src/core/flows/production';
 import { cancelOrder, createOrder, prepareDispatch, quickSale, recordPastDispatch, recordPayment, returnDispatch, reversePayment, sendDispatch, deliverDispatch } from '../../src/core/flows/sales';
+import { countOutlet, outletSale, returnFromOutlet, sendToOutlet, undoOutletSale } from '../../src/core/flows/outlets';
+import { REPORTS, runReport } from '../../src/core/reports';
 import { importList, parseTable } from '../../src/core/importer';
 import { integrityCheck } from '../../src/core/integrity';
 import { buildDemo } from '../../src/demo/seed';
@@ -242,6 +244,40 @@ describe('controls', () => {
     await expect(planProduction(admin, { formulaId: f.id, qty: 10, date: today(), responsible: 'A' })).rejects.toThrow(/not in use/);
     expect((await cream()).qty).toBe(before);
     expect((await importList(admin, csv, () => {})).skipped).toEqual(['Formula, CREAM Draft', 'Dispatch, Cus 2026-12-12']);
+  });
+  it('goods at an outlet are not sales until the outlet reports them', async () => {
+    await make(40);
+    const how = { method: 'Bus', vehicle: '', driver: '', parcelRef: '', transportCost: 0, remarks: '' };
+    const start = (await cream()).qty, out = async () => (await db.get(`outlets/${customer}`))!;
+    await sendToOutlet(admin, { ...how, outletId: customer, date: today(), lines: [{ p: 'CREAM', qty: 20 }] });
+    expect((await cream()).qty).toBe(start - 20); expect((await out()).qty).toBe(20); expect(await db.list('orders')).toEqual([]);
+    const sell = (qty: number, paid: number) => outletSale(admin, { outletId: customer, date: today(), lines: [{ p: 'CREAM', qty, price: 20000 }], paid, method: 'Cash', ref: '', notes: '' });
+    await expect(sell(21, 0)).rejects.toThrow(/holds only 20/);
+    const { no } = await sell(5, 60000);
+    const o = (await db.get(`orders/${no}`))!;
+    expect(o).toMatchObject({ total: 100000, paid: 60000, status: 'completed' }); expect(o.cogs).toBeGreaterThan(0);
+    expect((await out()).qty).toBe(15); expect((await cream()).qty).toBe(start - 20);
+    const data: any = Object.fromEntries(await Promise.all(['orders', 'dispatches'].map(async (c) => [c, await db.list(c)])));
+    const f = { from: '2000-01-01', to: '2099-01-01', product: '', batch: '', customer: '', supplier: '', search: '', group: 'day' as const };
+    const profit = runReport(REPORTS.find((r) => r.id === 'profit')!, data, f);
+    expect(profit).toHaveLength(1); expect(profit[0].slice(2, 4)).toEqual([5, 100000]);
+    await expect(undoOutletSale(admin, no, 'typo')).rejects.toThrow(/Reverse the payment/);
+    await reversePayment(admin, (await db.list('payments'))[0].id, 'typo');
+    await undoOutletSale(admin, no, 'typo'); await expect(undoOutletSale(admin, no, 'typo')).rejects.toThrow(/already undone/);
+    expect((await out()).qty).toBe(20);
+    await returnFromOutlet(admin, { outletId: customer, date: today(), good: { CREAM: 4 }, damaged: { CREAM: 1 }, reason: 'Slow' });
+    expect((await out()).qty).toBe(15); expect((await cream()).qty).toBe(start - 16); expect((await cream()).damaged).toBe(1);
+    await countOutlet(admin, { outletId: customer, date: today(), counted: { CREAM: 13 }, reason: 'Counted by A' });
+    expect((await out()).qty).toBe(13);
+    await expect(countOutlet(admin, { outletId: customer, date: today(), counted: { CREAM: 13 }, reason: 'x' })).rejects.toThrow(/nothing to change/);
+    await returnFromOutlet(admin, { outletId: customer, date: today(), good: { CREAM: 13 }, damaged: {}, reason: 'Closing' });
+    expect(await out()).toMatchObject({ qty: 0, stock: {} });
+    expect(integrityCheck(await db.list('materials'), await db.list('products'), await db.list('journals'), await db.list('orders'))).toEqual([]);
+  });
+  it('counts an outlet that got goods before the system, and sells them', async () => {
+    await countOutlet(admin, { outletId: customer, date: today(), counted: { CREAM: 9 }, reason: 'First count' });
+    await outletSale(admin, { outletId: customer, date: today(), lines: [{ p: 'CREAM', qty: 9, price: 20000 }], paid: 0, method: 'Cash', ref: '', notes: '' });
+    expect((await db.get(`outlets/${customer}`))!.qty).toBe(0);
   });
   it('refuses duplicate codes', async () => {
     await expect(saveMaterial(admin, 'Shea', true, { name: 'x', kind: 'raw', unit: 'kg', category: '', min: 0, price: 0, active: true })).rejects.toThrow(/already used/);

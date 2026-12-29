@@ -10,6 +10,7 @@ import { decideAdjustment, saveMaterial, saveProduct, submitAdjustment } from '.
 import { approvePurchase, createPurchase, paySupplier, receiveGoods, savePartner, testGoods } from '../../src/core/flows/purchasing';
 import { finishProduction, inspectBatch, planProduction, saveFormula, startProduction } from '../../src/core/flows/production';
 import { attachPhoto, createOrder, deliverDispatch, prepareDispatch, quickSale, recordPastDispatch, recordPayment, returnDispatch, reversePayment, sendDispatch } from '../../src/core/flows/sales';
+import { countOutlet, outletSale, returnFromOutlet, sendToOutlet, undoOutletSale } from '../../src/core/flows/outlets';
 import { invitePerson, loadCatalogue, saveCompany } from '../../src/core/flows/admin';
 import { integrityCheck } from '../../src/core/integrity';
 
@@ -111,6 +112,28 @@ describe('the rules stop cheating', () => {
       lines: { 'm:SHEA': { prev: 1, bal: 999, d: 998 } }, ...stamp('admin', 'a2') });
     b2.update(doc(d, 'materials/SHEA'), { qty: 999, _j: 'FAKE', ...stamp('admin', 'a2') });
     await assertFails(b2.commit());
+  });
+  it('runs an outlet with each step done by its own role, and refuses shortcuts', async () => {
+    await businessDay();
+    const id = 'CUS-' + today().slice(0, 4) + '-0001', all = (r: string) => ({ ...as(r), user: { ...as(r).user, perms: ALL_PERMS } });
+    const send = (c: Ctx) => sendToOutlet(c, { outletId: id, date: today(), lines: [{ p: 'CREAM', qty: 10 }], method: 'Bus', vehicle: '', driver: '', parcelRef: '', transportCost: 0, remarks: '' });
+    const sell = (c: Ctx, paid = 40000) => outletSale(c, { outletId: id, date: today(), lines: [{ p: 'CREAM', qty: 3, price: 20000 }], paid, method: 'Cash', ref: '', notes: '' });
+    await expect(send(all('sales'))).rejects.toThrow(/refused/);
+    await send(as('storekeeper')); await send(as('storekeeper'));
+    await expect(sell(all('dispatch'))).rejects.toThrow(/refused/);
+    await sell(as('sales'));
+    const { no } = await sell(as('sales'), 0);
+    await undoOutletSale(as('dispatch'), no, 'typo');
+    await expect(returnFromOutlet(all('sales'), { outletId: id, date: today(), good: { CREAM: 2 }, damaged: {}, reason: 'x' })).rejects.toThrow(/refused/);
+    await returnFromOutlet(as('dispatch'), { outletId: id, date: today(), good: { CREAM: 2 }, damaged: { CREAM: 1 }, reason: 'Slow' });
+    await expect(countOutlet(all('sales'), { outletId: id, date: today(), counted: { CREAM: 1 }, reason: 'x' })).rejects.toThrow(/refused/);
+    await countOutlet(as('admin'), { outletId: id, date: today(), counted: { CREAM: 13 }, reason: 'Counted' });
+    expect((await as('admin').db.get(`outlets/${id}`))!.qty).toBe(13);
+    const d = fs('admin'), b = writeBatch(d);
+    b.set(doc(d, 'audit/o1'), audit('admin'));
+    b.update(doc(d, `outlets/${id}`), { qty: 500, _o: 'none', ...stamp('admin', 'o1') });
+    await assertFails(b.commit());
+    await assertFails(deleteDoc(doc(d, `outlets/${id}`)));
   });
   it('refuses any write without an audit entry', async () => {
     await businessDay();

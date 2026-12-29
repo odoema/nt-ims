@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { Dispatch, Order, Partner, Payment, Product } from '../../core/types';
 import { addDays, date, num, today, ugx } from '../../core/format';
+import { undoOutletSale } from '../../core/flows/outlets';
 import { available, balance, cancelOrder, createOrder, quickSale, recordPayment, reserveOrder, reversePayment } from '../../core/flows/sales';
 import { invoicePdf, receiptPdf, save } from '../../core/files';
 import { Area, AskReason, Facts, Icon, match, Note, Num, NumField, Page, Pick, PickField, Search, Section, Sheet, Status, Table, Tabs, Text } from '../kit';
@@ -71,8 +72,10 @@ function Detail({ o }: { o: Order }) {
       {o.status !== 'cancelled' && balance(o) > 0 && can('payments.record') && <button className="btn" onClick={() => setSheet('pay')}>Record payment</button>}
       <button className="btn" disabled={busy} onClick={() => run(async () => save(await invoicePdf(co, o), `Invoice ${o.id}.pdf`))}>Invoice PDF</button>
       {short && can('orders.edit') && <button className="btn" disabled={busy} onClick={() => run(() => reserveOrder(ctx, o.id), (n) => `${n} more pieces reserved`)}>Reserve new stock</button>}
+      {o.outlet && !o.returnsValue && can('dispatch.edit') && <button className="btn quiet" onClick={() => setSheet('undo')}>Undo this sale</button>}
       {o.status === 'pending' && can('orders.edit') && <button className="btn quiet" onClick={() => setSheet('cancel')}>Cancel order</button>}
     </>}>
+      {o.outlet && <><Note>{o.returnsValue ? 'This sale was undone. The pieces are back on the outlet’s balance.' : 'Sold by an outlet from goods it was holding.'} <a href={`#/outlets/${o.customerId}`}>Open the outlet</a></Note><div style={{ height: 16 }} /></>}
       {error && <Note tone="bad">{error}</Note>}{short && <><Note tone="warn">Some of this order is waiting for stock. Reserve it when the next batch is approved.</Note><div style={{ height: 16 }} /></>}
       <div className="figures"><div><span>Status</span><b><Status s={o.status} /></b></div><div><span>Order total</span><b>{ugx(o.total)}</b></div><div><span>Paid</span><b>{ugx(o.paid)}</b></div><div><span>Balance</span><b className={balance(o) > 0 ? 'warn-t' : 'good-t'}>{ugx(balance(o))}</b><small>{o.due && balance(o) > 0 ? `due ${date(o.due)}` : ''}</small></div><div><span>Sent</span><b>{num(sent)} of {num(all)}</b></div></div>
       <Section title="Products"><Table rows={o.lines.map((l) => ({ ...l, id: l.p }))} cols={[{ h: 'Product', c: (l) => l.name }, { h: 'Ordered', num: true, c: (l) => num(l.qty) }, { h: 'Reserved', num: true, c: (l) => (l.reserved ? num(l.reserved) : '') }, { h: 'Sent', num: true, c: (l) => num(l.dispatched) }, { h: 'Returned', num: true, c: (l) => (l.returned ? num(l.returned) : '') }, { h: 'Price', num: true, c: (l) => <>{ugx(l.price)}{l.price < l.list && <span className="sub">list {ugx(l.list)}</span>}</> }, { h: 'Amount', num: true, c: (l) => ugx(l.qty * l.price) }]} />
@@ -81,6 +84,7 @@ function Detail({ o }: { o: Order }) {
         <Section title="Dispatches"><Table rows={dispatches} to={(d) => `dispatch/${d.id}`} empty="Nothing sent yet." cols={[{ h: 'Dispatch', c: (d) => d.id }, { h: 'Date', c: (d) => date(d.date) }, { h: 'Status', c: (d) => <Status s={d.status} /> }]} /></Section></div>
       <Section title="Details"><Facts items={[['Destination', o.destination], ['Recorded by', o.createdByName], ['Notes', o.notes], ['Cancelled because', o.cancelReason]]} /></Section>
       {sheet === 'pay' && <PaySheet title={`Payment from ${o.customerName}`} left={balance(o)} onClose={close} onSave={(v) => recordPayment(ctx, o.id, v)} />}{sheet === 'dispatch' && <PrepareSheet o={o} onClose={close} />}
+      {sheet === 'undo' && <AskReason title="Undo this sale" about="The pieces go back on the outlet’s balance. The sale stays on record as undone." saveLabel="Undo sale" done="Sale undone" onClose={close} onSave={(r) => undoOutletSale(ctx, o.id, r).then(() => true)} />}
       {sheet === 'cancel' && <AskReason title="Cancel this order" about="Reserved stock is freed for other customers." saveLabel="Cancel order" done="Order cancelled" onClose={close} onSave={(r) => cancelOrder(ctx, o.id, r).then(() => true)} />}
       {sheet.startsWith('rev:') && <AskReason title={`Reverse ${sheet.slice(4)}`} about="The original stays on record, with an equal negative entry against it." saveLabel="Reverse payment" done="Payment reversed" onClose={close} onSave={(r) => reversePayment(ctx, sheet.slice(4), r).then(() => true)} />}
     </Page>

@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import type { Alert } from '../../core/alerts';
-import type { Dispatch, Material, Order, Product, Production, Purchase } from '../../core/types';
+import type { Dispatch, Material, Order, Outlet, Product, Production, Purchase } from '../../core/types';
 import { addDays, date, num, today, ugx } from '../../core/format';
 import { AlertList } from '../App';
 import { Page, Section, Status, Table } from '../kit';
@@ -69,13 +69,15 @@ export function Home({ alerts }: { alerts: Alert[] }) {
   const raw = mats.filter((m) => m.kind === 'raw'), pack = mats.filter((m) => m.kind === 'pack');
   const wip = production.filter((b) => b.status === 'in_progress'), qc = production.filter((b) => b.status === 'qc');
   const wipValue = sum(wip, (b) => sum(b.lines, (l) => sum(l.lots, (x) => x.qty * x.cost))) + sum(qc, (b) => b.costTotal);
-  const road = dispatches.filter((d) => ['dispatched', 'in_transit'].includes(d.status) && !d.legacy);
+  const road = dispatches.filter((d) => ['dispatched', 'in_transit'].includes(d.status) && !d.legacy && !d.outlet);
+  const outlets = useAll<Outlet>('outlets', 'dispatch.view').data, out = sum(outlets, (o) => sum(Object.values(o.stock), (x) => sum(x.lots, (l) => l.qty * l.cost)));
   const stages = [
     { label: 'Raw materials', v: sum(raw, (m) => m.value), main: costs ? ugx(sum(raw, (m) => m.value)) : `${raw.filter((m) => m.qty > 0).length} in stock`, sub: `${raw.filter((m) => m.min && m.qty <= m.min).length} low or out`, to: 'materials', c: '#8a6d1f', perm: 'materials.view' },
     { label: 'Packaging', v: sum(pack, (m) => m.value), main: costs ? ugx(sum(pack, (m) => m.value)) : `${pack.filter((m) => m.qty > 0).length} in stock`, sub: `${pack.filter((m) => m.min && m.qty <= m.min).length} low or out`, to: 'packaging', c: '#4f7d5b', perm: 'materials.view' },
     { label: 'In production', v: wipValue, main: costs ? ugx(wipValue) : `${wip.length + qc.length} batches`, sub: `${wip.length} running, ${qc.length} awaiting check`, to: 'production', c: '#2f7f93', perm: 'production.view' },
     { label: 'Finished stock', v: sum(prods, (p) => p.value), main: costs ? ugx(sum(prods, (p) => p.value)) : `${num(sum(prods, (p) => p.qty))} pieces`, sub: `${num(sum(prods, (p) => p.qty))} pieces, ${num(sum(prods, (p) => p.reserved))} reserved`, to: 'products', c: '#2f5bb5', perm: 'products.view' },
     { label: 'On the road', v: sum(road, (d) => sum(d.lines, (l) => sum(l.lots, (x) => x.qty * x.cost))), main: `${road.length} ${road.length === 1 ? 'dispatch' : 'dispatches'}`, sub: `${num(sum(road, (d) => sum(d.lines, (l) => l.qty)))} pieces to confirm`, to: 'dispatch', c: '#1a2f66', perm: 'dispatch.view' },
+    ...(outlets.length ? [{ label: 'At outlets', v: out, main: `${num(sum(outlets, (o) => o.qty))} pieces`, sub: `${outlets.filter((o) => o.qty > 0).length} outlets holding stock`, to: 'outlets', c: '#6a4a86', perm: 'dispatch.view' }] : []),
   ].filter((s) => can(s.perm));
   const month = today().slice(0, 7), live = orders.filter((o) => o.status !== 'cancelled'), thisMonth = live.filter((o) => o.date.startsWith(month));
   const doneMonth = production.filter((b) => ['qc', 'completed'].includes(b.status) && b.finishedOn?.startsWith(month));

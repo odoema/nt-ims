@@ -1,11 +1,11 @@
-import type { AuditEntry, Dispatch, Formula, Intake, Journal, Material, Order, Partner, Payment, Product, Production, Purchase } from './types';
-import { JOURNAL_LABEL, STATUS_LABEL, today } from './format';
+import type { Outlet, OutletEvent, AuditEntry, Dispatch, Formula, Intake, Journal, Material, Order, Partner, Payment, Product, Production, Purchase } from './types';
+import { OUTLET_LABEL, JOURNAL_LABEL, STATUS_LABEL, today } from './format';
 import { balance } from './flows/sales';
 import { r2, r6 } from './units';
 
 export interface ReportData {
   materials: Material[]; products: Product[]; journals: Journal[]; production: Production[]; formulas: Formula[]; orders: Order[];
-  payments: Payment[]; dispatches: Dispatch[]; purchases: Purchase[]; intakes: Intake[]; customers: Partner[]; suppliers: Partner[]; audit: AuditEntry[];
+  payments: Payment[]; dispatches: Dispatch[]; purchases: Purchase[]; intakes: Intake[]; customers: Partner[]; suppliers: Partner[]; audit: AuditEntry[]; outlets: Outlet[]; outletEvents: OutletEvent[];
 }
 export interface Filters { from: string; to: string; product: string; batch: string; customer: string; supplier: string; search: string; group: 'day' | 'week' | 'month' | 'year' }
 export type Cell = string | number;
@@ -20,6 +20,8 @@ const u = (h: string, total = true): Column => ({ h, t: 'ugx', total });
 const day = (h: string): Column => ({ h, t: 'date', w: 12 });
 const s = (h: string, w = 18): Column => ({ h, w });
 const within = (d: string | null | undefined, f: Filters) => !!d && d >= f.from && d <= f.to;
+/** Reported by an outlet and not undone. */
+const outletSale = (o: Order) => !!o.outlet && !o.returnsValue;
 const supplierName = (d: ReportData, id?: string | null) => d.suppliers.find((x) => x.id === id)?.name ?? '';
 const nextExp = (lots: Material['lots']) => Object.values(lots).filter((l) => l.qty > 0 && l.exp).map((l) => l.exp!).sort()[0] ?? '';
 
@@ -70,6 +72,12 @@ export const REPORTS: Report[] = [
   { id: 'dispatch', title: 'Dispatch book', about: 'The same columns as the paper book, with batches and delivery.', needs: ['dispatches'], perm: 'dispatch.view', dated: true, filters: ['customer', 'product', 'batch'],
     columns: [day('Date'), s('Product', 30), n('No'), s('Destination', 18), s('Sent to', 24), s('Signed by'), s('Dispatch', 14), s('Batch', 20), s('Status'), s('Received by')],
     rows: (d, f) => d.dispatches.filter((x) => !['cancelled', 'pending'].includes(x.status) && within(x.date, f) && (!f.customer || x.customerId === f.customer)).flatMap((x) => x.lines.filter((l) => (!f.product || l.p === f.product) && (!f.batch || l.lots.some((b) => b.no.includes(f.batch)))).map((l) => [x.date, l.name, l.qty, x.destination, x.customerName, x.signedBy || x.authorizedBy || '', x.id, l.lots.map((b) => b.no).join(', ') || 'From paper book', STATUS_LABEL[x.status], x.recipient ?? ''])) },
+  { id: 'outlets', title: 'Stock held by outlets', about: 'Our goods on other people\u2019s shelves. Not yet sold.', needs: ['outlets', 'products'], perm: 'dispatch.view', dated: false, filters: ['customer', 'product'],
+    columns: [s('Outlet', 24), s('Code', 14), s('Product', 32), n('Pieces held'), u('Selling price', false), u('Value at price')],
+    rows: (d, f) => d.outlets.filter((o) => !f.customer || o.id === f.customer).flatMap((o) => Object.entries(o.stock).filter(([p]) => !f.product || p === f.product).map(([p, x]) => { const price = d.products.find((y) => y.id === p)?.price ?? 0; return [o.name, p, x.name, x.qty, price, x.qty * price]; })) },
+  { id: 'outletmoves', title: 'Outlet history', about: 'What each outlet was sent, sold, returned and was counted holding.', needs: ['outletEvents'], perm: 'dispatch.view', dated: true, filters: ['customer', 'product'],
+    columns: [day('Date'), s('Outlet', 24), s('What happened'), s('Product', 30), n('Change', false), n('Held after', false), u('Sales'), s('Reference', 14), s('Note', 30), s('By')],
+    rows: (d, f) => d.outletEvents.filter((e) => within(e.date, f) && (!f.customer || e.outletId === f.customer)).flatMap((e) => e.lines.filter((l) => !f.product || l.p === f.product).map((l) => [e.date, e.outletName, OUTLET_LABEL[e.type], l.name, l.d, l.bal, e.type === 'SOLD' ? l.value : e.type === 'UNDONE' ? -l.value : 0, e.ref, e.note, e.createdByName ?? ''])) },
   { id: 'balances', title: 'Customer balances', about: 'Who owes what, across all orders.', needs: ['orders', 'customers'], perm: 'orders.view', dated: false, filters: ['customer'],
     columns: [s('Customer', 28), s('Phone', 16), n('Orders'), u('Ordered'), u('Returns'), u('Paid'), u('Balance')],
     rows: (d, f) => d.customers.filter((c) => !f.customer || c.id === f.customer).map((c) => { const o = d.orders.filter((x) => x.customerId === c.id && x.status !== 'cancelled'); return [c.name, c.phone ?? '', o.length, o.reduce((a, x) => a + x.total, 0), o.reduce((a, x) => a + x.returnsValue, 0), o.reduce((a, x) => a + x.paid, 0), o.reduce((a, x) => a + balance(x), 0)]; }).filter((r) => r[2]).sort((a, b) => (b[6] as number) - (a[6] as number)) },
@@ -102,11 +110,16 @@ export const REPORTS: Report[] = [
       ...d.materials.flatMap((m) => Object.values(m.lots).map((l) => ({ l, type: m.kind === 'raw' ? 'Raw material' : 'Packaging', name: m.name, unit: m.unit, id: m.id }))),
       ...d.products.flatMap((p) => Object.values(p.lots).map((l) => ({ l, type: 'Finished product', name: `${p.name} ${p.size}`, unit: 'pcs', id: p.id }))),
     ].filter((x) => x.l.qty > 0 && x.l.exp && (!f.product || x.id === f.product)).map((x) => [x.l.exp!, x.l.exp! < today() ? 'Expired' : 'In date', x.type, x.name, x.l.no, x.l.qty, x.unit, r2(x.l.qty * x.l.cost)]).sort((a, b) => String(a[0]).localeCompare(String(b[0]))) },
-  { id: 'profit', title: 'Profitability by product', about: 'Sales of goods sent, less what they cost to make.', needs: ['dispatches'], perm: 'costs.view', dated: true, filters: ['customer', 'product'],
+  { id: 'profit', title: 'Profitability by product', about: 'Sales of goods sent or sold by outlets, less what they cost to make.', needs: ['dispatches', 'orders'], perm: 'costs.view', dated: true, filters: ['customer', 'product'],
     columns: [s('Code', 12), s('Product', 30), n('Sent, less returns'), u('Sales'), u('Cost'), u('Gross profit'), { h: 'Margin', t: 'pct' }],
     rows: (d, f) => {
       const by = new Map<string, { name: string; q: number; s: number; c: number }>();
-      for (const x of d.dispatches) if (!x.legacy && !['pending', 'cancelled'].includes(x.status) && within(x.date, f) && (!f.customer || x.customerId === f.customer)) for (const l of x.lines) {
+      for (const o of d.orders) if (outletSale(o) && within(o.date, f) && (!f.customer || o.customerId === f.customer)) for (const l of o.lines) {
+        if (f.product && l.p !== f.product) continue;
+        const e = by.get(l.p) ?? { name: l.name, q: 0, s: 0, c: 0 };
+        e.q += l.qty; e.s += l.qty * l.price; e.c += (l.lots ?? []).reduce((a, b) => a + b.qty * b.cost, 0); by.set(l.p, e);
+      }
+      for (const x of d.dispatches) if (!x.legacy && !x.outlet && !['pending', 'cancelled'].includes(x.status) && within(x.date, f) && (!f.customer || x.customerId === f.customer)) for (const l of x.lines) {
         if (f.product && l.p !== f.product) continue;
         const e = by.get(l.p) ?? { name: l.name, q: 0, s: 0, c: 0 };
         const kept = l.qty - l.returned - l.damaged, unit = l.lots.reduce((a, b) => a + b.qty * b.cost, 0) / (l.qty || 1);
@@ -114,11 +127,12 @@ export const REPORTS: Report[] = [
       }
       return [...by].map(([id, e]) => [id, e.name, e.q, Math.round(e.s), Math.round(e.c), Math.round(e.s - e.c), e.s ? (e.s - e.c) / e.s : 0]).sort((a, b) => (b[5] as number) - (a[5] as number));
     } },
-  { id: 'orderprofit', title: 'Profit by order', about: 'Goods sent on each order, less their cost.', needs: ['dispatches'], perm: 'costs.view', dated: true, filters: ['customer'],
+  { id: 'orderprofit', title: 'Profit by order', about: 'Goods sent on each order, less their cost.', needs: ['dispatches', 'orders'], perm: 'costs.view', dated: true, filters: ['customer'],
     columns: [day('Sent'), s('Order', 14), s('Customer', 26), u('Sales'), u('Cost'), u('Gross profit'), { h: 'Margin', t: 'pct' }],
     rows: (d, f) => {
       const by = new Map<string, { date: string; c: string; s: number; k: number }>();
-      for (const x of d.dispatches) if (!x.legacy && !['pending', 'cancelled'].includes(x.status) && within(x.date, f) && (!f.customer || x.customerId === f.customer)) {
+      for (const o of d.orders) if (outletSale(o) && within(o.date, f) && (!f.customer || o.customerId === f.customer)) by.set(o.id, { date: o.date, c: o.customerName, s: o.total, k: o.cogs });
+      for (const x of d.dispatches) if (!x.legacy && !x.outlet && !['pending', 'cancelled'].includes(x.status) && within(x.date, f) && (!f.customer || x.customerId === f.customer)) {
         const e = by.get(x.orderId) ?? { date: x.date, c: x.customerName, s: 0, k: 0 };
         for (const l of x.lines) { e.s += (l.qty - l.returned - l.damaged) * l.price; e.k += (l.qty - l.returned) * (l.lots.reduce((a, b) => a + b.qty * b.cost, 0) / (l.qty || 1)); }
         by.set(x.orderId, e);
@@ -131,7 +145,7 @@ export const REPORTS: Report[] = [
       const by = new Map<string, number[]>();
       const add = (dt: string | null | undefined, i: number, v: number) => { if (!within(dt, f)) return; const k = periodKey(dt!, f.group); const r = by.get(k) ?? Array(7).fill(0); r[i] += v; by.set(k, r); };
       for (const b of d.production) if (['qc', 'completed'].includes(b.status)) { add(b.finishedOn, 0, 1); add(b.finishedOn, 1, b.good); }
-      for (const o of d.orders) if (o.status !== 'cancelled') { add(o.date, 2, 1); add(o.date, 3, o.total); }
+      for (const o of d.orders) if (o.status !== 'cancelled' && (!o.outlet || outletSale(o))) { add(o.date, 2, 1); add(o.date, 3, o.total); }
       for (const p of d.payments) add(p.date, 4, p.amount);
       for (const x of d.dispatches) if (!['pending', 'cancelled'].includes(x.status)) add(x.date, 5, x.lines.reduce((a, l) => a + l.qty, 0));
       for (const p of d.purchases) if (!['draft', 'cancelled'].includes(p.status)) add(p.date, 6, p.total);

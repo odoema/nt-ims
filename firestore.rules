@@ -90,6 +90,38 @@ service cloud.firestore {
       return j.type == 'SALE' && j.at == request.time && j.by == request.auth.uid;
     }
 
+    // Goods held by outlets. A balance changes only with a history entry from the same transaction, and
+    // goods that leave or re-enter our own store also need their stock ledger entry.
+    function told(id, prev) {
+      let e = getAfter(/databases/$(db)/documents/outletEvents/$(next()._o)).data;
+      return e.outletId == id && e.createdAt == request.time && e.createdBy == request.auth.uid
+        && e.prev == prev && e.bal == next().qty && next().qty >= 0;
+    }
+    function ledger(type) {
+      let j = getAfter(/databases/$(db)/documents/journals/$(next()._j)).data;
+      return j.type == type && j.at == request.time && j.by == request.auth.uid;
+    }
+    match /outlets/{id} {
+      allow read: if can('dispatch.view');
+      allow create: if active() && fresh() && told(id, 0);
+      allow update: if active() && stamped() && next()._o != resource.data._o && only(['name', 'stock', 'qty', '_o']) && told(id, resource.data.qty);
+    }
+    match /outletEvents/{id} {
+      allow read: if can('dispatch.view');
+      allow create: if fresh() && next().lines.size() > 0 && (
+        (next().type == 'SENT' && can('dispatch.approve') && next().bal > next().prev && ledger('DISPATCH'))
+        || (next().type == 'SOLD' && can('sales.quick') && next().bal < next().prev
+          && getAfter(/databases/$(db)/documents/orders/$(next().ref)).data._o == id)
+        || (next().type == 'BACK' && can('dispatch.edit') && next().bal < next().prev && next().note.size() > 0 && ledger('CUSTOMER_RETURN'))
+        || (next().type == 'UNDONE' && can('dispatch.edit') && next().bal > next().prev && next().note.size() > 0
+          && getAfter(/databases/$(db)/documents/orders/$(next().ref)).data.returnsValue > get(/databases/$(db)/documents/orders/$(next().ref)).data.returnsValue)
+        || (next().type == 'COUNT' && can('stock.approve') && next().note.size() > 0));
+    }
+    function outletSold() {
+      let e = getAfter(/databases/$(db)/documents/outletEvents/$(next()._o)).data;
+      return next().outlet == true && e.type == 'SOLD' && e.createdAt == request.time && e.createdBy == request.auth.uid && e.outletId == next().customerId;
+    }
+
     match /materials/{id} {
       allow read: if can('materials.view');
       allow create: if can('materials.edit') && fresh() && next().qty == 0 && next().value == 0 && next().lots.size() == 0;
@@ -184,7 +216,7 @@ service cloud.firestore {
         && (next().discount == 0 || can('orders.discount'));
       // A quick sale is born complete, so its stock entry and its payment must exist in the same transaction.
       allow create: if can('sales.quick') && fresh() && next().status == 'completed' && next().counter == true && next().discount == 0
-        && next().total == next().subtotal && next().returnsValue == 0 && saleJournal()
+        && next().total == next().subtotal && next().returnsValue == 0 && (next().get('outlet', false) == true ? outletSold() : saleJournal())
         && (next().paid == 0 || getAfter(/databases/$(db)/documents/payments/$(next()._p)).data.amount == next().paid);
       allow update: if stamped() && (
         (can('orders.edit') && only(['lines', 'status', 'cancelReason'])
@@ -205,6 +237,7 @@ service cloud.firestore {
       allow create: if can('dispatch.edit') && fresh()
         && ((next().status == 'pending' && next().legacy == false) || (next().status == 'dispatched' && next().legacy == true));
       allow create: if can('sales.quick') && fresh() && next().status == 'delivered' && next().counter == true && saleJournal();
+      allow create: if can('dispatch.approve') && fresh() && next().status == 'dispatched' && next().legacy == false && next().outlet == true && ledger('DISPATCH');
       allow update: if stamped() && !changed('customerId') && !changed('orderId') && !changed('date') && !changed('legacy') && (
         (can('dispatch.approve') && resource.data.status == 'pending' && next().status == 'dispatched' && only(['status', 'lines', 'authorizedBy']))
         || (can('dispatch.edit') && resource.data.status == 'pending' && next().status in ['pending', 'cancelled'])

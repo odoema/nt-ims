@@ -7,8 +7,8 @@ import type { Query } from '../../core/db';
 import { Note, Page, PickField, Section, Search, Text } from '../kit';
 import { toast, useAction, useAll, useCan, useRoute, useSession } from '../store';
 
-const EMPTY: ReportData = { materials: [], products: [], journals: [], production: [], formulas: [], orders: [], payments: [], dispatches: [], purchases: [], intakes: [], customers: [], suppliers: [], audit: [] };
-const DATED = ['journals', 'orders', 'payments', 'dispatches', 'purchases', 'intakes'];
+const EMPTY: ReportData = { materials: [], products: [], journals: [], production: [], formulas: [], orders: [], payments: [], dispatches: [], purchases: [], intakes: [], customers: [], suppliers: [], audit: [], outlets: [], outletEvents: [] };
+const DATED = ['journals', 'orders', 'payments', 'dispatches', 'purchases', 'intakes', 'outletEvents'];
 /** Business dates decide what is read, so a year of history is never pulled in to show one week. */
 const queryFor = (r: Report, col: string, f: Filters): Query => (r.dated && DATED.includes(col) ? { where: [['date', '>=', f.from], ['date', '<=', f.to]], orderBy: ['date', 'desc'] } : {});
 
