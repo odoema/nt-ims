@@ -95,7 +95,6 @@ export function Home({ alerts }: { alerts: Alert[] }) {
   const anyMade = can('production.view'), anySent = can('dispatch.view'), anySales = can('orders.view');
   return (
     <Page title="Overview" about={`Hello, ${user.name.split(' ')[0]}. ${date(p.from)} to ${date(p.to)}`}>
-      {db.mode === 'live' && can('settings.edit') && <Launch mats={mats} prods={prods} />}
       <div className="slicers" role="group" aria-label="Filters">
         <div className="chips" role="group" aria-label="Period">{PERIODS.map(([id, l]) => <button key={id} type="button" aria-pressed={period === id} onClick={() => { setPeriod(id); if (pick?.dim === 'time') setPick(null); }}>{l}</button>)}</div>
         {cats.length > 1 && <Pick label="Category" value={cat} onChange={(c) => { setCat(c); setPick(null); }} placeholder="All categories" options={cats.map((c) => [c, c])} />}
@@ -123,6 +122,7 @@ export function Home({ alerts }: { alerts: Alert[] }) {
         {anyMade && <Tile span={6} title="Recent production" side={<a href="#/production">See all</a>}><Table rows={production.slice(0, 5)} to={(b) => `production/${b.id}`} empty="No batches yet." cols={[{ h: 'Product', c: (b) => b.productName }, { h: 'Batch', c: (b) => b.batchNo ?? b.id }, { h: 'Pieces', num: true, c: (b) => num(b.good || b.qty) }, { h: 'Status', c: (b) => <Status s={b.status} /> }]} /></Tile>}
         {can('purchases.view') && <Tile span={6} title="Recent purchases" side={<a href="#/purchases">See all</a>}><Table rows={purchases.slice(0, 5)} to={(x) => `purchases/${x.id}`} empty="No purchases yet." cols={[{ h: 'Supplier', c: (x) => x.supplierName }, { h: 'Date', c: (x) => date(x.date) }, { h: 'Total', num: true, c: (x) => ugx(x.total) }, { h: 'Status', c: (x) => <Status s={x.lines.some((l) => l.testing) ? 'testing' : x.status} /> }]} /></Tile>}
       </div>
+      {db.mode === 'live' && can('settings.edit') && <Launch mats={mats} prods={prods} />}
     </Page>
   );
 }
