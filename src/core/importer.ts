@@ -3,7 +3,8 @@ import { saveMaterial, saveProduct } from './flows/stock';
 import { savePartner } from './flows/purchasing';
 import { saveFormula } from './flows/production';
 import { recordPastDispatch } from './flows/sales';
-import type { FormulaLine } from './types';
+import { addRecords } from './flows/admin';
+import type { FormulaLine, RecordRow } from './types';
 import { compatibleUnits, UNITS } from './units';
 
 /** Splits CSV or text pasted from a spreadsheet. Quoted cells may hold commas. */
@@ -26,7 +27,7 @@ export function parseTable(text: string): string[][] {
 
 export const IMPORT_COLUMNS = ['type', 'code', 'name', 'category', 'unit_or_size', 'price', 'minimum', 'location', 'phone', 'address', 'notes',
   'product', 'quantity', 'batch_pieces', 'overhead', 'in_use', 'date'];
-const TYPES = ['raw', 'packaging', 'product', 'customer', 'supplier', 'formula', 'dispatch'];
+const TYPES = ['raw', 'packaging', 'product', 'customer', 'supplier', 'formula', 'dispatch', 'record'];
 
 export async function importList(ctx: Ctx, text: string, progress: (done: number, of: number) => void) {
   const [head, ...rows] = parseTable(text);
@@ -39,10 +40,18 @@ export async function importList(ctx: Ctx, text: string, progress: (done: number
   const [customers, suppliers] = await Promise.all((['customers', 'suppliers'] as const).map((c) => (rows.some((r) => `${get(r, 'type').toLowerCase()}s` === c) ? ctx.db.list(c) : [])));
   // Formulas and past dispatches take one row per line, so they are gathered here and saved after everything they refer to.
   const groups = new Map<string, { row: number; type: string; name: string; rows: string[][] }>();
+  const records = new Map<string, RecordRow[]>();
   for (const [i, r] of rows.entries()) {
     const type = get(r, 'type').toLowerCase(), name = get(r, 'name'), code = get(r, 'code'), unit = get(r, 'unit_or_size');
     try {
       if (!TYPES.includes(type)) fail(`type must be one of ${TYPES.join(', ')}`);
+      if (type === 'record') {
+        const day = get(r, 'date');
+        if (!/^\d{4}-\d\d-\d\d$/.test(day) || !code) fail('a record needs a code and a date like 2026-12-22');
+        const m = day.slice(0, 7);
+        records.set(m, [...(records.get(m) ?? []), { ref: code, date: day, from: name, kind: get(r, 'category'), text: get(r, 'notes'), amount: number(get(r, 'price')) }]);
+        continue;
+      }
       if (type === 'formula' || type === 'dispatch') {
         const key = JSON.stringify([type, name.toLowerCase(), get(r, type === 'formula' ? 'product' : 'date').toUpperCase()]);
         if (!groups.has(key)) groups.set(key, { row: i + 2, type, name, rows: [] });
@@ -91,6 +100,12 @@ export async function importList(ctx: Ctx, text: string, progress: (done: number
         added.push(label);
       } catch (e: any) { problems.push(`Row ${g.row}, ${label}: ${e.message}`); }
     }
+  }
+  for (const [month, list] of records) {
+    try {
+      const n = await addRecords(ctx, month, list);
+      for (let i = 0; i < list.length; i++) (i < n ? added : skipped).push(`Old record, ${month}`);
+    } catch (e: any) { problems.push(`Old records for ${month}: ${e.message}`); }
   }
   return { added, skipped, problems };
 }

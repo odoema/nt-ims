@@ -77,7 +77,7 @@ export function Home({ alerts }: { alerts: Alert[] }) {
     { label: 'In production', v: wipValue, main: costs ? ugx(wipValue) : `${wip.length + qc.length} batches`, sub: `${wip.length} running, ${qc.length} awaiting check`, to: 'production', c: '#2f7f93', perm: 'production.view' },
     { label: 'Finished stock', v: sum(prods, (p) => p.value), main: costs ? ugx(sum(prods, (p) => p.value)) : `${num(sum(prods, (p) => p.qty))} pieces`, sub: `${num(sum(prods, (p) => p.qty))} pieces, ${num(sum(prods, (p) => p.reserved))} reserved`, to: 'products', c: '#2f5bb5', perm: 'products.view' },
     { label: 'On the road', v: sum(road, (d) => sum(d.lines, (l) => sum(l.lots, (x) => x.qty * x.cost))), main: `${road.length} ${road.length === 1 ? 'dispatch' : 'dispatches'}`, sub: `${num(sum(road, (d) => sum(d.lines, (l) => l.qty)))} pieces to confirm`, to: 'dispatch', c: '#1a2f66', perm: 'dispatch.view' },
-    ...(outlets.length ? [{ label: 'At outlets', v: out, main: `${num(sum(outlets, (o) => o.qty))} pieces`, sub: `${outlets.filter((o) => o.qty > 0).length} outlets holding stock`, to: 'outlets', c: '#6a4a86', perm: 'dispatch.view' }] : []),
+    ...(outlets.length ? [{ label: 'At outlets', v: out, main: `${num(sum(outlets, (o) => o.qty))} pieces`, sub: `with ${outlets.filter((o) => o.qty > 0).length} ${outlets.filter((o) => o.qty > 0).length === 1 ? 'outlet' : 'outlets'}`, to: 'outlets', c: '#6a4a86', perm: 'dispatch.view' }] : []),
   ].filter((s) => can(s.perm));
   const month = today().slice(0, 7), live = orders.filter((o) => o.status !== 'cancelled'), thisMonth = live.filter((o) => o.date.startsWith(month));
   const doneMonth = production.filter((b) => ['qc', 'completed'].includes(b.status) && b.finishedOn?.startsWith(month));

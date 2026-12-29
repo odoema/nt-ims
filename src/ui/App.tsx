@@ -14,7 +14,7 @@ const pages = {
   materials: lazy(() => import('./pages/Materials')), packaging: lazy(() => import('./pages/Materials')), purchases: lazy(() => import('./pages/Purchases')),
   quality: lazy(() => import('./pages/Quality')), formulas: lazy(() => import('./pages/Formulas')), production: lazy(() => import('./pages/Production')),
   products: lazy(() => import('./pages/Products')), orders: lazy(() => import('./pages/Orders')), dispatch: lazy(() => import('./pages/Dispatch')),
-  outlets: lazy(() => import('./pages/Outlets')), partners: lazy(() => import('./pages/Partners')), ledger: lazy(() => import('./pages/Ledger')), reports: lazy(() => import('./pages/Reports')),
+  records: lazy(() => import('./pages/Records')), outlets: lazy(() => import('./pages/Outlets')), partners: lazy(() => import('./pages/Partners')), ledger: lazy(() => import('./pages/Ledger')), reports: lazy(() => import('./pages/Reports')),
   trace: lazy(() => import('./pages/Trace')), people: lazy(() => import('./pages/People')), activity: lazy(() => import('./pages/Activity')), settings: lazy(() => import('./pages/Settings')),
 };
 type PageKey = keyof typeof pages;
@@ -27,7 +27,7 @@ const NAV: { group: string; items: [key: PageKey | '', label: string, icon: stri
     ['products', 'Finished stock', 'products', ['products.view']], ['orders', 'Orders', 'orders', ['orders.view']], ['dispatch', 'Dispatch', 'dispatch', ['dispatch.view']], ['outlets', 'Outlets', 'outlets', ['dispatch.view']], ['partners', 'Contacts', 'partners', ['customers.view', 'suppliers.view']]] },
   { group: 'Check', items: [
     ['ledger', 'Stock movements', 'ledger', ['ledger.view', 'stock.adjust']], ['trace', 'Trace a batch', 'trace', ['production.view']], ['reports', 'Reports', 'reports', ['reports.view']]] },
-  { group: 'Manage', items: [['people', 'People', 'people', ['users.manage']], ['activity', 'Activity log', 'activity', ['audit.view']], ['settings', 'Settings', 'settings', ['settings.edit', 'backup.export']]] },
+  { group: 'Manage', items: [['people', 'People', 'people', ['users.manage']], ['records', 'Old records', 'records', ['audit.view']], ['activity', 'Activity log', 'activity', ['audit.view']], ['settings', 'Settings', 'settings', ['settings.edit', 'backup.export']]] },
 ];
 
 /** Everything the bell and the overview need, limited to what this person may see. */

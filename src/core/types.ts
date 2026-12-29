@@ -177,6 +177,10 @@ export interface OutletEvent extends Meta {
   lines: { p: string; name: string; d: number; bal: number; value: number }[];
 }
 
+/** Messages, receipts and reports from before the system. For looking up only: they never touch stock or money. */
+export interface RecordRow { ref: string; date: string; from: string; kind: string; text: string; amount: number }
+export interface RecordBook extends Meta { month: string; rows: RecordRow[] }
+
 export type JournalType =
   | 'OPENING' | 'RECEIPT' | 'ISSUE' | 'USAGE' | 'PRODUCTION' | 'DISPATCH' | 'SALE' | 'CUSTOMER_RETURN'
   | 'DAMAGE' | 'EXPIRED' | 'WASTAGE' | 'CORRECTION';

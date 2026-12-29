@@ -11,7 +11,7 @@ import { approvePurchase, createPurchase, paySupplier, receiveGoods, savePartner
 import { finishProduction, inspectBatch, planProduction, saveFormula, startProduction } from '../../src/core/flows/production';
 import { attachPhoto, createOrder, deliverDispatch, prepareDispatch, quickSale, recordPastDispatch, recordPayment, returnDispatch, reversePayment, sendDispatch } from '../../src/core/flows/sales';
 import { countOutlet, outletSale, returnFromOutlet, sendToOutlet, undoOutletSale } from '../../src/core/flows/outlets';
-import { invitePerson, loadCatalogue, saveCompany } from '../../src/core/flows/admin';
+import { addRecords, invitePerson, loadCatalogue, saveCompany } from '../../src/core/flows/admin';
 import { integrityCheck } from '../../src/core/integrity';
 
 let env: RulesTestEnvironment;
@@ -134,6 +134,15 @@ describe('the rules stop cheating', () => {
     b.update(doc(d, `outlets/${id}`), { qty: 500, _o: 'none', ...stamp('admin', 'o1') });
     await assertFails(b.commit());
     await assertFails(deleteDoc(doc(d, `outlets/${id}`)));
+  });
+  it('keeps old records private and only ever added to', async () => {
+    const row = (ref: string) => ({ ref, date: '2026-11-09', from: 'D', kind: 'Sales', text: 'x', amount: 1 });
+    await addRecords(as('admin'), '2026-11', [row('G1')]); await addRecords(as('admin'), '2026-11', [row('G1'), row('G2')]);
+    expect((await as('admin').db.get('records/2026-11'))!.rows).toHaveLength(2);
+    await assertFails(getDoc(doc(fs('sales'), 'records/2026-11')));
+    const d = fs('admin'), b = writeBatch(d);
+    b.set(doc(d, 'audit/r1'), audit('admin')); b.update(doc(d, 'records/2026-11'), { rows: [], ...stamp('admin', 'r1') });
+    await assertFails(b.commit());
   });
   it('refuses any write without an audit entry', async () => {
     await businessDay();

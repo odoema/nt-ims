@@ -1,4 +1,5 @@
 import { act, fail, need, type Ctx } from '../engine';
+import type { RecordBook, RecordRow } from '../types';
 import type { AppUser, Company } from '../types';
 import { ROLES } from '../perms';
 import { CATALOGUE } from '../catalogue';
@@ -31,6 +32,21 @@ export async function saveCompany(ctx: Ctx, v: Company) {
   });
 }
 /** Adds the Nile Tropical product list with zero stock. Products that already exist are left alone. */
+/** Adds old records to their month. Ones already there, by reference, are left alone. */
+export async function addRecords(ctx: Ctx, month: string, rows: RecordRow[]) {
+  need(ctx, 'settings.edit', 'add old records');
+  return act(ctx, async (t) => {
+    const old = await t.get<RecordBook>(`records/${month}`);
+    const have = new Set(old?.rows.map((r) => r.ref));
+    const fresh = rows.filter((r) => !have.has(r.ref));
+    const all = [...(old?.rows ?? []), ...fresh];
+    if (JSON.stringify(all).length > 900_000) fail(`There are too many records for ${month}.`);
+    if (old && fresh.length) t.update(`records/${month}`, { rows: all });
+    if (!old) await t.create(`records/${month}`, { month, rows: all });
+    return { action: 'import', entity: 'records', ref: month, summary: `Added ${fresh.length} old records for ${month}`, result: fresh.length };
+  });
+}
+
 export async function loadCatalogue(ctx: Ctx) {
   need(ctx, 'products.edit', 'add products');
   need(ctx, 'products.price', 'set selling prices');

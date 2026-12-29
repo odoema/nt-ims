@@ -244,6 +244,12 @@ service cloud.firestore {
         || (can('dispatch.edit') && !(resource.data.status in ['pending', 'cancelled', 'returned']) && next().status != 'pending'
           && next().authorizedBy == resource.data.authorizedBy && (next().status != 'cancelled' || resource.data.legacy == true)));
     }
+    // Old paper and WhatsApp records, one document a month. They can be added to, never shortened.
+    match /records/{id} {
+      allow read: if can('audit.view');
+      allow create: if can('settings.edit') && fresh();
+      allow update: if can('settings.edit') && stamped() && only(['rows']) && next().rows.size() > resource.data.rows.size();
+    }
     match /attachments/{id} {
       allow read: if can('dispatch.view');
       allow create: if can('dispatch.edit') && fresh() && next().data.size() < 950000 && next().data.matches('data:image/.*');

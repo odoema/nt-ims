@@ -279,6 +279,13 @@ describe('controls', () => {
     await outletSale(admin, { outletId: customer, date: today(), lines: [{ p: 'CREAM', qty: 9, price: 20000 }], paid: 0, method: 'Cash', ref: '', notes: '' });
     expect((await db.get(`outlets/${customer}`))!.qty).toBe(0);
   });
+  it('imports old records once, by month', async () => {
+    const csv = 'type,code,name,category,price,notes,date\nrecord,G1,Denis,Sales,56000,"Total, 56k\nSharon",2026-11-09\nrecord,G2,Betty,Note,,Hi,2026-12-01\nrecord,,X,,,,2026-12-01';
+    expect((await importList(admin, csv, () => {})).added).toHaveLength(2);
+    const again = await importList(admin, csv, () => {});
+    expect([again.added.length, again.skipped.length, again.problems.length]).toEqual([0, 2, 1]);
+    expect((await db.get('records/2026-11'))!.rows).toEqual([{ ref: 'G1', date: '2026-11-09', from: 'Denis', kind: 'Sales', text: 'Total, 56k\nSharon', amount: 56000 }]);
+  });
   it('refuses duplicate codes', async () => {
     await expect(saveMaterial(admin, 'Shea', true, { name: 'x', kind: 'raw', unit: 'kg', category: '', min: 0, price: 0, active: true })).rejects.toThrow(/already used/);
   });
