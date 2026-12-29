@@ -8,8 +8,7 @@ Open [Google Cloud Shell](https://shell.cloud.google.com) with the owner's Googl
 
 ```bash
 git clone https://github.com/odoema/nt-ims && cd nt-ims   # first time only
-git pull && npm ci && npm run build
-npx firebase deploy --only hosting,firestore --project nile-tropical-ims
+./publish.sh
 ```
 
 ## Start a new copy
