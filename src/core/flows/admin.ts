@@ -24,6 +24,15 @@ export async function updatePerson(ctx: Ctx, uid: string, v: Pick<AppUser, 'name
     return { action: 'update', entity: 'user', ref: u.email, summary: `${v.name}: ${ROLES[v.role]?.label ?? v.role}, ${v.perms.length} permissions, ${v.active ? 'active' : 'access removed'}` };
   });
 }
+/** Marks the first set-up as finished, which puts the launch checklist away for everyone. */
+export async function finishSetup(ctx: Ctx) {
+  need(ctx, 'settings.edit', 'finish the set-up');
+  return act(ctx, async (t) => {
+    if (!(await t.get('settings/launch'))) await t.create('settings/launch', { done: true });
+    return { action: 'update', entity: 'settings', ref: 'launch', summary: 'Set-up finished' };
+  });
+}
+
 /** The company's own choices for dropdowns, on top of names already used in the records. */
 export async function saveLists(ctx: Ctx, v: Lists) {
   need(ctx, 'settings.edit', 'edit the dropdown lists');

@@ -53,7 +53,7 @@ function View({ r }: { r: Report }) {
   );
 }
 
-const GROUPS: [string, string[]][] = [['Stock', ['raw', 'pack', 'finished', 'movement', 'expiry', 'losses']], ['Production and quality', ['production', 'usage', 'costing', 'formulas', 'quality', 'intake']], ['Sales and dispatch', ['sales', 'dispatch', 'payments', 'balances']], ['Money and management', ['summary', 'profit', 'orderprofit', 'purchases']]];
+const GROUPS: [string, string[]][] = [['Stock', ['raw', 'pack', 'finished', 'movement', 'expiry', 'losses']], ['Production and quality', ['production', 'usage', 'costing', 'formulas', 'quality', 'intake']], ['Sales and dispatch', ['sales', 'dispatch', 'outlets', 'outletmoves', 'payments', 'balances']], ['Money and management', ['summary', 'profit', 'orderprofit', 'purchases']]];
 export default function Reports() {
   const [, id] = useRoute();
   const can = useCan();

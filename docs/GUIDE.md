@@ -6,7 +6,7 @@
 2. **Finished stock:** open each product and set its price, minimum stock and shelf life.
 3. **Raw materials** and **Packaging:** add each item with its unit and minimum, or use **Settings, Import a list**.
 4. **Contacts:** add suppliers, customers and outlets.
-5. Count everything on the shelf. Use **Add opening stock** on each item.
+5. Count everything on the shelf and type it into **Quick entry**. Prices and minimums are on its last tab.
 6. **Formulas:** write one for each product, or import them. A formula imported with `in_use` set to `no` cannot be used for production until someone checks it and turns it on.
 7. **People:** add each person with their own email and role.
 

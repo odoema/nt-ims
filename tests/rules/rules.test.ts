@@ -6,12 +6,12 @@ import { FirestoreDb } from '../../src/core/db-firestore';
 import type { Ctx } from '../../src/core/engine';
 import { ALL_PERMS, ROLES } from '../../src/core/perms';
 import { today } from '../../src/core/format';
-import { decideAdjustment, saveMaterial, saveProduct, submitAdjustment } from '../../src/core/flows/stock';
+import { decideAdjustment, saveMaterial, saveProduct, setPrices, submitAdjustment } from '../../src/core/flows/stock';
 import { approvePurchase, createPurchase, paySupplier, receiveGoods, savePartner, testGoods } from '../../src/core/flows/purchasing';
 import { finishProduction, inspectBatch, planProduction, saveFormula, startProduction } from '../../src/core/flows/production';
 import { attachPhoto, createOrder, deliverDispatch, prepareDispatch, quickSale, recordPastDispatch, recordPayment, returnDispatch, reversePayment, sendDispatch } from '../../src/core/flows/sales';
 import { countOutlet, outletSale, returnFromOutlet, sendToOutlet, undoOutletSale } from '../../src/core/flows/outlets';
-import { addRecords, invitePerson, loadCatalogue, saveCompany } from '../../src/core/flows/admin';
+import { addRecords, finishSetup, invitePerson, loadCatalogue, saveCompany } from '../../src/core/flows/admin';
 import { integrityCheck } from '../../src/core/integrity';
 
 let env: RulesTestEnvironment;
@@ -143,6 +143,15 @@ describe('the rules stop cheating', () => {
     const d = fs('admin'), b = writeBatch(d);
     b.set(doc(d, 'audit/r1'), audit('admin')); b.update(doc(d, 'records/2026-11'), { rows: [], ...stamp('admin', 'r1') });
     await assertFails(b.commit());
+  });
+  it('saves a full page of opening stock and prices in one step', async () => {
+    const admin = as('admin'), ids = Array.from({ length: 10 }, (_, i) => `P-${i}`);
+    for (const id of ids) await saveProduct(admin, id, true, { name: id, category: '', size: '', price: 0, min: 0, shelfMonths: 24, batchCode: 'P', active: true });
+    await submitAdjustment(admin, { type: 'OPENING', reason: 'Opening count', lines: ids.map((id) => ({ k: 'p' as const, id, name: id, unit: 'pcs', lotId: null, lotNo: '', d: 5, cost: 100 })) });
+    await setPrices(admin, ids.map((id) => ({ id, price: 1000, min: 2 })));
+    expect(await admin.db.get('products/P-9')).toMatchObject({ qty: 5, value: 500, price: 1000, min: 2 });
+    await expect(setPrices({ ...as('storekeeper'), user: { ...as('storekeeper').user, perms: ALL_PERMS } }, [{ id: 'P-1', price: 1, min: 0 }])).rejects.toThrow(/refused/);
+    await finishSetup(admin);
   });
   it('refuses any write without an audit entry', async () => {
     await businessDay();

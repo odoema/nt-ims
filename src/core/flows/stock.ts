@@ -56,6 +56,22 @@ export async function saveProduct(ctx: Ctx, id: string, isNew: boolean, v: Produ
   });
 }
 
+/** Prices and minimums for several products in one step. */
+export async function setPrices(ctx: Ctx, rows: { id: string; price: number; min: number }[]) {
+  need(ctx, 'products.edit', 'edit products');
+  need(ctx, 'products.price', 'change selling prices');
+  if (rows.some((r) => !(r.price >= 0) || !(r.min >= 0) || !Number.isInteger(r.price))) fail('Prices must be whole shillings, and nothing can be below zero.');
+  return act(ctx, async (t) => {
+    const what: string[] = [];
+    for (const r of rows) {
+      const p = await t.must<Product>(`products/${r.id}`, 'Product');
+      if (p.price !== r.price) what.push(`${p.name} ${p.size} ${num(p.price)} to ${num(r.price)}`);
+      t.update(`products/${r.id}`, { price: r.price, min: r.min });
+    }
+    return { action: 'update', entity: 'product', ref: rows.length === 1 ? rows[0].id : `${rows.length} products`, summary: what.length ? `Prices: ${what.join(', ')}` : 'Updated minimum stock' };
+  });
+}
+
 /**
  * Counts, damages, expiries, corrections and opening stock.
  * People with approval rights post at once. Everyone else sends a request that moves nothing until approved.

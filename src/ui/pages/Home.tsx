@@ -1,10 +1,11 @@
 import { useMemo } from 'react';
 import type { Alert } from '../../core/alerts';
-import type { Dispatch, Material, Order, Outlet, Product, Production, Purchase } from '../../core/types';
+import type { Dispatch, Formula, Material, Order, Outlet, Product, Production, Purchase } from '../../core/types';
 import { addDays, date, num, today, ugx } from '../../core/format';
 import { AlertList } from '../App';
-import { Page, Section, Status, Table } from '../kit';
-import { useAll, useCan, useRecent, useSession } from '../store';
+import { finishSetup } from '../../core/flows/admin';
+import { Note, Page, Section, Status, Table } from '../kit';
+import { useAction, useAll, useCan, useCol, useRecent, useSession } from '../store';
 
 /** The river: the same money, changing shape as it moves from raw material to the customer. Width shows value. */
 function River({ stages }: { stages: { label: string; main: string; sub: string; v: number; to: string; c: string }[] }) {
@@ -58,6 +59,31 @@ function Weeks({ production, dispatches }: { production: Production[]; dispatche
   );
 }
 
+/** What is left before the team can rely on the figures. Goes away when an administrator says so. */
+function Launch({ mats, prods }: { mats: Material[]; prods: Product[] }) {
+  const { ctx } = useSession();
+  const { run, busy, error } = useAction();
+  const settings = useCol<any>('settings'), formulas = useAll<Formula>('formulas', 'formulas.view'), users = useAll<any>('users', 'users.manage').data, suppliers = useAll<any>('suppliers', 'suppliers.view').data;
+  if (settings.loading || formulas.loading || settings.data.some((x) => x.id === 'launch')) return null;
+  const company = settings.data.find((x) => x.id === 'company'), on = prods.filter((p) => p.active), stock = [...mats, ...prods].filter((x) => Object.keys(x.lots).length).length;
+  const steps: [boolean, string, string, string][] = [
+    [!!company?.phone && !!company?.payTo, 'Company details', company ? 'Add the phone and how customers pay' : 'They print on every invoice and receipt', 'settings'],
+    [on.length > 0 && on.every((p) => p.price), 'Prices', `${on.filter((p) => p.price).length} of ${on.length} products have one`, 'setup'],
+    [stock > 0, 'Opening stock', stock ? `${stock} items counted` : 'Count the shelves before anyone sells', 'setup'],
+    [formulas.data.length > 0 && formulas.data.every((f) => f.active), 'Formulas', `${formulas.data.filter((f) => !f.active).length} waiting to be confirmed`, 'formulas'],
+    [suppliers.length > 1, 'Suppliers', `${suppliers.length} added`, 'partners'],
+    [users.length > 1, 'Team', users.length > 1 ? `${users.length} people have signed in` : 'Only you have signed in so far', 'people'],
+  ];
+  const left = steps.filter((s) => !s[0]).length;
+  return (
+    <Section title="Before you launch" side={<span>{steps.length - left} of {steps.length} done</span>}>
+      <ul className="launch">{steps.map(([ok, title, note, to]) => <li key={title} className={ok ? 'ok' : ''}><a href={`#/${to}`}><i aria-hidden="true">{ok ? '✓' : ''}</i><div><b>{title}</b><small>{ok ? 'Done' : note}</small></div></a></li>)}</ul>
+      {error && <Note tone="bad">{error}</Note>}
+      <div className="pad"><button className="btn quiet small" disabled={busy} onClick={() => run(() => finishSetup(ctx), 'Checklist put away')}>{left ? 'Hide this list' : 'Finish set-up'}</button></div>
+    </Section>
+  );
+}
+
 export function Home({ alerts }: { alerts: Alert[] }) {
   const can = useCan();
   const { user, db } = useSession();
@@ -81,10 +107,9 @@ export function Home({ alerts }: { alerts: Alert[] }) {
   ].filter((s) => can(s.perm));
   const month = today().slice(0, 7), live = orders.filter((o) => o.status !== 'cancelled'), thisMonth = live.filter((o) => o.date.startsWith(month));
   const doneMonth = production.filter((b) => ['qc', 'completed'].includes(b.status) && b.finishedOn?.startsWith(month));
-  const fresh = db.mode === 'live' && can('products.edit') && !prods.length;
   return (
     <Page title={`Hello, ${user.name.split(' ')[0]}`} about={date(today())}>
-      {fresh && <Section title="Start here"><p>1. Open <a href="#/settings">Settings</a> and load the product list. 2. Add <a href="#/materials">raw materials</a> and packaging. 3. Enter opening stock. 4. Write the <a href="#/formulas">formulas</a>. 5. Invite your <a href="#/people">team</a>.</p></Section>}
+      {db.mode === 'live' && can('settings.edit') && <Launch mats={mats} prods={prods} />}
       {stages.length > 1 && <River stages={stages} />}
       <div className="figures">
         {can('orders.view') && <><div><span>Sales this month</span><b>{ugx(sum(thisMonth, (o) => o.total - o.returnsValue))}</b><small>{thisMonth.length} orders</small></div><div><span>Owed by customers</span><b>{ugx(sum(live, (o) => o.total - o.returnsValue - o.paid))}</b><small>{live.filter((o) => o.total - o.returnsValue - o.paid > 0).length} unpaid orders</small></div><div><span>Orders waiting</span><b>{live.filter((o) => ['pending', 'part_dispatched'].includes(o.status)).length}</b><small>not fully dispatched</small></div></>}

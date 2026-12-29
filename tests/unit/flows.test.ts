@@ -5,7 +5,7 @@ import type { AppUser } from '../../src/core/types';
 import { ALL_PERMS, ROLES } from '../../src/core/perms';
 import { addDays, addMonths, batchNumber, today } from '../../src/core/format';
 import { convert } from '../../src/core/units';
-import { decideAdjustment, saveMaterial, saveProduct, submitAdjustment } from '../../src/core/flows/stock';
+import { decideAdjustment, saveMaterial, saveProduct, setPrices, submitAdjustment } from '../../src/core/flows/stock';
 import { approvePurchase, createPurchase, receiveGoods, savePartner, testGoods } from '../../src/core/flows/purchasing';
 import { cancelProduction, finishProduction, inspectBatch, planProduction, saveFormula, scaleFormula, startProduction } from '../../src/core/flows/production';
 import { cancelOrder, createOrder, prepareDispatch, quickSale, recordPastDispatch, recordPayment, returnDispatch, reversePayment, sendDispatch, deliverDispatch } from '../../src/core/flows/sales';
@@ -285,6 +285,12 @@ describe('controls', () => {
     const again = await importList(admin, csv, () => {});
     expect([again.added.length, again.skipped.length, again.problems.length]).toEqual([0, 2, 1]);
     expect((await db.get('records/2026-11'))!.rows).toEqual([{ ref: 'G1', date: '2026-11-09', from: 'Denis', kind: 'Sales', text: 'Total, 56k\nSharon', amount: 56000 }]);
+  });
+  it('sets many prices at once, only for people allowed to', async () => {
+    await setPrices(admin, [{ id: 'CREAM', price: 25000, min: 5 }]);
+    expect(await cream()).toMatchObject({ price: 25000, min: 5 });
+    await expect(setPrices(as('sales'), [{ id: 'CREAM', price: 1, min: 0 }])).rejects.toThrow(/not allowed/);
+    await expect(setPrices(admin, [{ id: 'CREAM', price: -1, min: 0 }])).rejects.toThrow(/below zero/);
   });
   it('refuses duplicate codes', async () => {
     await expect(saveMaterial(admin, 'Shea', true, { name: 'x', kind: 'raw', unit: 'kg', category: '', min: 0, price: 0, active: true })).rejects.toThrow(/already used/);
