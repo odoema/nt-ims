@@ -4,9 +4,21 @@ on:
   pull_request:
 permissions: { contents: read }
 jobs:
-  test:
+  app:
+    name: Build and workflow tests
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+  rules:
+    name: Security rules on the Firestore emulator
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -14,7 +26,4 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 21 }
       - run: npm ci
-      - run: npm run build
-      - run: npm test
-      - name: Security rules against the Firestore emulator
-        run: npm run test:rules
+      - run: npm run test:rules
