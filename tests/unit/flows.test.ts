@@ -9,6 +9,7 @@ import { decideAdjustment, saveMaterial, saveProduct, submitAdjustment } from '.
 import { approvePurchase, createPurchase, receiveGoods, savePartner, testGoods } from '../../src/core/flows/purchasing';
 import { cancelProduction, finishProduction, inspectBatch, planProduction, saveFormula, scaleFormula, startProduction } from '../../src/core/flows/production';
 import { cancelOrder, createOrder, prepareDispatch, quickSale, recordPastDispatch, recordPayment, returnDispatch, reversePayment, sendDispatch, deliverDispatch } from '../../src/core/flows/sales';
+import { importList, parseTable } from '../../src/core/importer';
 import { integrityCheck } from '../../src/core/integrity';
 import { buildDemo } from '../../src/demo/seed';
 
@@ -220,6 +221,13 @@ describe('controls', () => {
     expect((await db.list('audit')).length).toBe(before);
     await createOrder(admin, { customerId: customer, date: today(), discount: 0, lines: [{ p: 'CREAM', qty: 1, price: 20000 }] });
     expect((await db.list('audit')).length).toBe(before + 1);
+  });
+  it('imports a list, skips what exists and explains bad rows', async () => {
+    expect(parseTable('a,b\n"x, y","say ""hi"""\n')).toEqual([['a', 'b'], ['x, y', 'say "hi"']]);
+    const csv = 'type,code,name,category,unit_or_size,price\nraw,RM-HONEY,Honey,Food,kg,"12,000"\nraw,SHEA,Shea,Oils,kg,1\npackaging,PK-X,Tin,Tins,box,1\ncustomer,,Cus,,,\nsupplier,,New Supplier,,,';
+    const r = await importList(admin, csv, () => {});
+    expect(r.added).toEqual(['Honey', 'New Supplier']); expect(r.skipped).toEqual(['Shea', 'Cus']); expect(r.problems[0]).toMatch(/Row 4, Tin: unit must be/);
+    expect((await mat('RM-HONEY')).price).toBe(12000);
   });
   it('refuses duplicate codes', async () => {
     await expect(saveMaterial(admin, 'Shea', true, { name: 'x', kind: 'raw', unit: 'kg', category: '', min: 0, price: 0, active: true })).rejects.toThrow(/already used/);

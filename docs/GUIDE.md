@@ -4,7 +4,7 @@
 
 1. **Settings:** enter company details and how customers pay. Load the product list.
 2. **Finished stock:** open each product and set its price, minimum stock and shelf life.
-3. **Raw materials** and **Packaging:** add each item with its unit and minimum.
+3. **Raw materials** and **Packaging:** add each item with its unit and minimum, or use **Settings, Import a list**.
 4. **Contacts:** add suppliers, customers and outlets.
 5. Count everything on the shelf. Use **Add opening stock** on each item.
 6. **Formulas:** write one for each product.
@@ -46,6 +46,14 @@ The **Dispatch book** tab shows the same columns as the paper book. Use **Copy f
 | Dispatch Officer | Preparing goods, photos, delivery, returns |
 
 Counts and corrections wait for an administrator's approval, unless the person has that permission.
+
+## Quick sales
+
+For goods already handed over, open **Orders, Quick sale**. Choose the customer, products and prices, then the amount paid and the mobile money reference. The sale, payment and stock are recorded together. Anything unpaid stays on the customer's balance.
+
+## Batch numbers
+
+Each product has batch letters. A White Fox batch made on 14 December 2026 is numbered WFW141226. The system fills this in when you finish the batch. If you make two batches of one product in a day, add A or B.
 
 ## If a customer complains
 
