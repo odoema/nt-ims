@@ -18,7 +18,7 @@ function ImportList() {
   const [r, setR] = useState<Awaited<ReturnType<typeof importList>> | null>(null);
   const load = (text: string) => run(async () => { setR(null); setR(await importList(ctx, text, (n, of) => setAt(`${n} of ${of}`))); });
   return (
-    <Section title="Import a list"><p>Add many materials, products or contacts from a CSV file. Save it from Excel or Google Sheets as CSV. Codes and names already in the system are left alone.</p>
+    <Section title="Import a list"><p>Add many materials, products, contacts, formulas or past dispatches from a CSV file. Save it from Excel or Google Sheets as CSV. Codes and names already in the system are left alone.</p>
       <div className="pad actions"><label className="btn">{busy ? `Adding ${at}` : 'Choose CSV file'}<input className="sr" type="file" accept=".csv,text/csv,text/plain" disabled={busy} onChange={async (e) => { const f = e.target.files?.[0]; if (f) { const text = await f.text(); load(text); } }} /></label><button className="btn quiet" onClick={() => save(new Blob([`${IMPORT_COLUMNS.join(',')}\nraw,RM-EXAMPLE,Example material,Butters and oils,kg,0,0,,,,\n`], { type: 'text/csv' }), 'NT-IMS import template.csv')}>Download template</button></div>
       {error && <Note tone="bad">{error}</Note>}{r && <Note tone={r.problems.length ? 'warn' : 'info'}>{[`${r.added.length} added.`, r.skipped.length ? `${r.skipped.length} already there.` : '', ...r.problems].filter(Boolean).join('\n')}</Note>}
     </Section>

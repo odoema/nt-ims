@@ -30,7 +30,7 @@ function FormulaForm({ f, onClose }: { f?: Formula; onClose: () => void }) {
         <button type="button" className="btn quiet" onClick={() => setLines([...lines, { ...EMPTY }])}><Icon n="plus" size={16} />Add another</button></div>
       <div className="form"><NumField label="Labour, energy and other cost (UGX)" value={v.overhead} onChange={(overhead) => set({ ...v, overhead })} hint="For the batch as written above" wide />
         <Area label="Method" value={v.method} onChange={(method) => set({ ...v, method })} hint="Steps, temperatures and times" /><Area label={f ? 'What changed and why' : 'Notes for this version'} value={v.change} onChange={(change) => set({ ...v, change })} hint={f ? 'Required' : undefined} />
-        {f && <Check label="In use" value={v.active} onChange={(active) => set({ ...v, active })} hint="Switch off to retire this formula." />}</div>
+        {f && <Check label="In use" value={v.active} onChange={(active) => set({ ...v, active })} hint="Only formulas in use can be planned for production." />}</div>
       <div className="totals"><div><span>Materials at latest prices</span><span>{ugx(cost)}</span></div><div className="big"><span>Cost per piece</span><span>{v.batchQty ? ugx((cost + v.overhead) / v.batchQty) : 'Enter pieces'}</span></div></div>
     </Sheet>
   );
@@ -54,7 +54,7 @@ function Detail({ f }: { f: Formula }) {
   const each = calc.total / (qty || f.batchQty);
   const most = Math.min(...f.lines.map((l) => { const m = mats.find((x) => x.id === l.m); try { return m ? Math.floor((m.qty / convert(l.qty, l.unit, m.unit)) * f.batchQty + 1e-6) : 0; } catch { return 0; } }));
   return (
-    <Page title={f.productName} about={`${f.name}, version ${f.version}, makes ${num(f.batchQty)} pieces${f.active ? '' : '. Retired'}`} back="formulas" actions={<>{can('formulas.edit') && <button className="btn" onClick={() => setEdit(true)}>Change formula</button>}{can('production.edit') && f.active && <a className="btn primary" href={`#/production/new:${f.id}:${qty || f.batchQty}`}>Plan a batch</a>}</>}>
+    <Page title={f.productName} about={`${f.name}, version ${f.version}, makes ${num(f.batchQty)} pieces${f.active ? '' : '. Not in use'}`} back="formulas" actions={<>{can('formulas.edit') && <button className="btn" onClick={() => setEdit(true)}>Change formula</button>}{can('production.edit') && f.active && <a className="btn primary" href={`#/production/new:${f.id}:${qty || f.batchQty}`}>Plan a batch</a>}</>}>
       <Section title="Calculator" side={<div style={{ display: 'flex', alignItems: 'center', gap: 10 }}><span>Pieces to make</span><div style={{ width: 110 }}><Num label="Pieces to make" value={qty} onChange={setQty} /></div></div>}>
         {calc.error && <Note tone="bad">{calc.error}</Note>}
         <Table rows={calc.rows} cols={[{ h: 'Material', c: (r) => <>{r.name}<span className="sub">{r.kind === 'raw' ? 'Ingredient' : 'Packaging'}</span></> }, { h: 'Needed', num: true, c: (r) => `${num(r.need)} ${r.unit}` }, { h: 'In stock', num: true, c: (r) => <span className={r.have < r.need ? 'bad-t' : ''}>{num(r.have)} {r.unit}</span> }, ...(can('costs.view') ? [{ h: 'Cost at latest price', num: true, c: (r: any) => ugx(r.cost) }] : [])]} />
@@ -77,7 +77,7 @@ export default function Formulas() {
   if (id) { const f = data.find((x) => x.id === id); return f ? <Detail key={id} f={f} /> : <Page title={loading ? 'Loading' : 'Formula not found'} back="formulas">{null}</Page>; }
   return (
     <Page title="Formulas" about="The recipe for each product. Only people with permission can see them, and every version is kept." actions={can('formulas.edit') && <button className="btn primary" onClick={() => setAdd(true)}>New formula</button>}>
-      <Section><Table rows={[...data].sort((a, b) => +b.active - +a.active || a.productName.localeCompare(b.productName))} loading={loading} to={(f) => `formulas/${f.id}`} empty={error ?? 'Add the first formula to calculate materials and costs automatically.'} cols={[{ h: 'Product', c: (f) => f.productName }, { h: 'Formula', c: (f) => `${f.name}${f.active ? '' : ', retired'}` }, { h: 'Version', num: true, c: (f) => f.version }, { h: 'Makes', num: true, c: (f) => num(f.batchQty) }, { h: 'Materials', num: true, c: (f) => f.lines.length }, { h: 'Last changed', c: (f) => <>{dateTime(f.updatedAt)}<span className="sub">{f.updatedByName}</span></> }]} /></Section>
+      <Section><Table rows={[...data].sort((a, b) => +b.active - +a.active || a.productName.localeCompare(b.productName))} loading={loading} to={(f) => `formulas/${f.id}`} empty={error ?? 'Add the first formula to calculate materials and costs automatically.'} cols={[{ h: 'Product', c: (f) => f.productName }, { h: 'Formula', c: (f) => `${f.name}${f.active ? '' : ', not in use'}` }, { h: 'Version', num: true, c: (f) => f.version }, { h: 'Makes', num: true, c: (f) => num(f.batchQty) }, { h: 'Materials', num: true, c: (f) => f.lines.length }, { h: 'Last changed', c: (f) => <>{dateTime(f.updatedAt)}<span className="sub">{f.updatedByName}</span></> }]} /></Section>
       {add && <FormulaForm onClose={() => setAdd(false)} />}
     </Page>
   );

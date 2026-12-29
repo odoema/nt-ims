@@ -45,7 +45,7 @@ export async function planProduction(ctx: Ctx, v: { formulaId: string; qty: numb
   if (!v.responsible.trim()) fail('Enter the person responsible for this batch.');
   return act(ctx, async (t) => {
     const f = await t.must<Formula>(`formulas/${v.formulaId}`, 'Formula');
-    if (!f.active) fail('This formula has been retired. Choose another.');
+    if (!f.active) fail('This formula is not in use. Confirm it on the Formulas page, or choose another.');
     const units: Record<string, string> = {};
     for (const l of f.lines) units[l.m] = (await t.must<Material>(`materials/${l.m}`, l.name)).unit;
     const no = await t.next('BN');

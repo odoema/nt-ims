@@ -229,6 +229,20 @@ describe('controls', () => {
     expect(r.added).toEqual(['Honey', 'New Supplier']); expect(r.skipped).toEqual(['Shea', 'Cus']); expect(r.problems[0]).toMatch(/Row 4, Tin: unit must be/);
     expect((await mat('RM-HONEY')).price).toBe(12000);
   });
+  it('imports formulas and past dispatches, once, without touching stock', async () => {
+    const csv = ['type,code,name,unit_or_size,address,notes,product,quantity,batch_pieces,overhead,in_use,date',
+      'formula,SHEA,Draft,g,,From paper,CREAM,900,10,5000,no,', 'formula,JAR,Draft,pcs,,,CREAM,10,,,,', 'formula,SHEA,Wrong,L,,,CREAM,1,10,,,',
+      'dispatch,CREAM,Cus,,Kampala,Slip,,3,,,,2026-12-12', 'dispatch,NOPE,Cus,,,,,3,,,,2026-12-13'].join('\n');
+    const before = (await cream()).qty;
+    const r = await importList(admin, csv, () => {});
+    expect(r.added).toEqual(['Formula, CREAM Draft', 'Dispatch, Cus 2026-12-12']);
+    expect(r.problems).toHaveLength(2); expect(r.problems[0]).toMatch(/Row 4.*stocked in kg/);
+    const f = (await db.list('formulas')).find((x) => x.name === 'Draft')!;
+    expect(f).toMatchObject({ batchQty: 10, overhead: 5000, active: false }); expect(f.lines).toHaveLength(2);
+    await expect(planProduction(admin, { formulaId: f.id, qty: 10, date: today(), responsible: 'A' })).rejects.toThrow(/not in use/);
+    expect((await cream()).qty).toBe(before);
+    expect((await importList(admin, csv, () => {})).skipped).toEqual(['Formula, CREAM Draft', 'Dispatch, Cus 2026-12-12']);
+  });
   it('refuses duplicate codes', async () => {
     await expect(saveMaterial(admin, 'Shea', true, { name: 'x', kind: 'raw', unit: 'kg', category: '', min: 0, price: 0, active: true })).rejects.toThrow(/already used/);
   });
