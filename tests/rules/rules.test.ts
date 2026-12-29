@@ -191,6 +191,13 @@ describe('the rules stop cheating', () => {
     await changeProductPhoto(admin, 'CREAM', b, { main: true, thumb: pic });
     await changeProductPhoto(admin, 'CREAM', a, { off: true, thumb: null });
     await assertSucceeds(getDoc(doc(fs('sales'), `attachments/${a}`)));
+    // Someone who looks after products only: photos yes, dispatch proof and dispatches no.
+    const keeper = { ...as('qc'), user: { ...as('qc').user, perms: ['products.view', 'products.edit'] } };
+    await env.withSecurityRulesDisabled((c) => updateDoc(doc(c.firestore() as any, 'users/qc'), { perms: keeper.user.perms }));
+    await addProductPhoto(keeper, 'CREAM', { label: 'Side', data: pic, thumb: pic });
+    const proof = (await admin.db.list('attachments')).find((x) => x.of !== 'product')!;
+    await assertFails(getDoc(doc(fs('qc'), `attachments/${proof.id}`)));
+    await assertFails(getDoc(doc(fs('qc'), `dispatches/${proof.ref}`)));
     await assertSucceeds(getDoc(doc(fs('qc'), `attachments/${b}`)));
     const tamper = (r: string): Ctx => ({ ...as(r), user: { ...as(r).user, perms: ALL_PERMS } });
     await expect(addProductPhoto(tamper('sales'), 'CREAM', { label: 'x', data: pic, thumb: pic })).rejects.toThrow(/refused/);

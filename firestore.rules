@@ -235,8 +235,8 @@ service cloud.firestore {
           && next().amount == -get(/databases/$(db)/documents/payments/$(next().reversalOf)).data.amount));
     }
     match /dispatches/{id} {
-      allow read: if can('dispatch.view') || (can('products.view') && resource.data.of == 'product');
-      allow create: if (can('dispatch.edit') || (can('products.edit') && next().of == 'product')) && fresh()
+      allow read: if can('dispatch.view');
+      allow create: if can('dispatch.edit') && fresh()
         && ((next().status == 'pending' && next().legacy == false) || (next().status == 'dispatched' && next().legacy == true));
       allow create: if can('sales.quick') && fresh() && next().status == 'delivered' && next().counter == true && saleJournal();
       allow create: if can('dispatch.approve') && fresh() && next().status == 'dispatched' && next().legacy == false && next().outlet == true && ledger('DISPATCH');
@@ -253,8 +253,9 @@ service cloud.firestore {
       allow update: if can('settings.edit') && stamped() && only(['rows']) && next().rows.size() > resource.data.rows.size();
     }
     match /attachments/{id} {
-      allow read: if can('dispatch.view');
-      allow create: if can('dispatch.edit') && fresh() && next().data.size() < 950000 && next().data.matches('data:image/.*');
+      // A code that is not taken yet must be readable, or a new photo could not check that it is free.
+      allow read: if can('dispatch.view') || (can('products.view') && (resource == null || resource.data.of == 'product'));
+      allow create: if (can('dispatch.edit') || (can('products.edit') && next().of == 'product')) && fresh() && next().data.size() < 950000 && next().data.matches('data:image/.*');
     }
     // Saved costings: a dated working paper. Added, never edited.
     match /costings/{id} {
