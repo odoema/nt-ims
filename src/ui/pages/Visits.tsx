@@ -20,11 +20,13 @@ function Detail({ v, all }: { v: Visit; all: Visit[] }) {
   const trail = [
     { at: v.start, what: v.fresh ? 'Signed in' : 'Opened the app, already signed in', kind: '' },
     ...did.map((a) => ({ at: a.at, what: a.summary, kind: 'Changed' })), ...v.files.map((f) => ({ at: f.at, what: f.what, kind: 'Downloaded' })),
-    { at: v.seen, what: v.out ? 'Signed out' : 'Last seen', kind: '' },
   ].sort((a, b) => a.at - b.at);
+  // A change can be newer than the last heartbeat, so the end of the visit is whichever came later.
+  const seen = Math.max(v.seen, trail[trail.length - 1].at), here = !v.out && Date.now() - seen < NOW;
+  trail.push({ at: seen, what: v.out ? 'Signed out' : here ? 'Still in the app' : 'Last seen', kind: '' });
   return (
     <Page title={v.name} about={`${dateTime(v.start)}, ${v.device}`} back="visits">
-      <Section title="This visit"><Facts items={[['Email', v.email], ['Came in', dateTime(v.start)], ['Last seen', time(v.seen)], ['Stayed', stay(v)], ['Left by', v.out ? 'Signing out' : 'Closing or leaving the app'], ['Changes made', String(did.length)], ['Files downloaded', String(v.files.length)], ['Pages opened', v.opened.join(', ') || 'None recorded']]} /></Section>
+      <Section title="This visit"><Facts items={[['Email', v.email], ['Came in', dateTime(v.start)], ['Last seen', here ? 'In the app now' : time(seen)], [here ? 'Here for' : 'Stayed', stay({ ...v, seen })], ['Left by', here ? '' : v.out ? 'Signing out' : 'Closing or leaving the app'], ['Changes made', String(did.length)], ['Files downloaded', String(v.files.length)], ['Pages opened', v.opened.join(', ') || 'None recorded']]} /></Section>
       <Section title="What they did">{error && <Note tone="bad">{error}</Note>}<Table rows={trail.map((t, i) => ({ ...t, id: String(i) }))} loading={loading} limit={500} cols={[{ h: 'What happened', c: (t) => t.what }, { h: 'Type', c: (t) => t.kind }, { h: 'Time', c: (t) => time(t.at) }]} />{!loading && !did.length && <p className="pad">They looked around but changed nothing.</p>}</Section>
     </Page>
   );

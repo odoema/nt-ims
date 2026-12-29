@@ -69,7 +69,7 @@ export async function addProductPhoto(ctx: Ctx, id: string, v: { label: string; 
     const img = await t.next('IMG'), label = v.label.trim() || 'Product';
     await t.create(`attachments/${img}`, { ref: id, of: 'product', kind: label, data: v.data });
     t.update(`products/${id}`, { photos: [...photos, { id: img, label }], ...(photos.length ? {} : { thumb: v.thumb }) });
-    return { action: 'attach', entity: 'product', ref: id, summary: `Added a photo of ${p.name} ${p.size}: ${label}`, result: img };
+    return { action: 'attach', entity: 'product', ref: id, summary: `Added a photo of ${`${p.name} ${p.size}`.trim()}: ${label}`, result: img };
   });
 }
 /** Makes a photo the main one, renames it, or takes it off the product. The picture itself is never deleted. */
@@ -81,7 +81,7 @@ export async function changeProductPhoto(ctx: Ctx, id: string, photo: string, v:
     const rest = old.filter((x) => x.id !== photo), next = { id: it.id, label: v.label?.trim() || it.label };
     const photos = v.off ? rest : v.main ? [next, ...rest] : old.map((x) => (x.id === photo ? next : x));
     t.update(`products/${id}`, { photos, thumb: photos.length ? (photos[0].id === old[0].id ? p.thumb ?? null : v.thumb) : null });
-    return { action: 'update', entity: 'product', ref: id, summary: `${v.off ? 'Took a photo off' : v.main ? 'Changed the main photo of' : 'Renamed a photo of'} ${p.name} ${p.size}` };
+    return { action: 'update', entity: 'product', ref: id, summary: `${v.off ? 'Took a photo off' : v.main ? 'Changed the main photo of' : 'Renamed a photo of'} ${`${p.name} ${p.size}`.trim()}` };
   });
 }
 

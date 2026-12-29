@@ -60,6 +60,7 @@ export function useAction() {
     setBusy(true); setError('');
     try {
       const r = await fn();
+      dispatchEvent(new Event('nt-did'));
       if (done) toast(typeof done === 'function' ? done(r) : done);
       return r ?? (true as T);
     } catch (e: any) {

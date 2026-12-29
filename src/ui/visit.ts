@@ -53,8 +53,9 @@ export function useVisit(label: string) {
     const beat = setInterval(() => { if (used && document.visibilityState === 'visible') flush(); }, BEAT);
     const show = () => { if (document.visibilityState === 'visible' ? Date.now() - (cur?.seen ?? 0) > BEAT : used || opened.size) flush(); };
     const file = (e: Event) => { files.push({ at: Date.now(), what: String((e as CustomEvent).detail).slice(0, 120) }); soon(800); };
-    addEventListener('pointerdown', touch); addEventListener('keydown', touch); addEventListener('nt-file', file); document.addEventListener('visibilitychange', show);
-    return () => { clearInterval(beat); clearTimeout(timer); removeEventListener('pointerdown', touch); removeEventListener('keydown', touch); removeEventListener('nt-file', file); document.removeEventListener('visibilitychange', show); ctx = null; };
+    const did = () => { used = true; soon(8000); };
+    addEventListener('nt-did', did); addEventListener('pointerdown', touch); addEventListener('keydown', touch); addEventListener('nt-file', file); document.addEventListener('visibilitychange', show);
+    return () => { clearInterval(beat); clearTimeout(timer); removeEventListener('nt-did', did); removeEventListener('pointerdown', touch); removeEventListener('keydown', touch); removeEventListener('nt-file', file); document.removeEventListener('visibilitychange', show); ctx = null; };
   }, [c.user.uid, c.db]);
   useEffect(() => { page = label; if (label) { opened.add(label); soon(12_000); } }, [label]);
 }
