@@ -17,7 +17,7 @@ async function labels(b: Production, count: number) {
     const x = 8 + (k % 3) * 66, y = 10 + Math.floor(k / 3) * 35;
     pdf.setFillColor(0, 0, 0); for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) pdf.rect(x + 2 + c * size, y + 3 + r * size, size + 0.02, size + 0.02, 'F');
     pdf.setFont('helvetica', 'bold').setFontSize(8.5); pdf.text(pdf.splitTextToSize(b.productName, 34).slice(0, 3), x + 27, y + 7);
-    pdf.setFont('helvetica', 'normal').setFontSize(8); pdf.text([`Batch ${b.id}`, `Made ${date(b.finishedOn)}`, b.expiry ? `Expires ${date(b.expiry)}` : ''], x + 27, y + 18);
+    pdf.setFont('helvetica', 'normal').setFontSize(8); pdf.text([`Batch ${b.batchNo ?? b.id}`, `Made ${date(b.finishedOn)}`, b.expiry ? `Expires ${date(b.expiry)}` : ''], x + 27, y + 18);
   }
   save(pdf.output('blob'), `Labels ${b.id}.pdf`);
 }
@@ -31,7 +31,7 @@ export default function Trace() {
   const [intakes, setIntakes] = useState<Record<string, Intake>>({});
   const [text, setText] = useState(''), [print, setPrint] = useState(false), [count, setCount] = useState(24);
   const { run } = useAction();
-  const b = data.find((x) => x.id === id);
+  const b = data.find((x) => x.id === id || (!!id && x.batchNo === id));
   const canIntake = can('purchases.view') || can('materials.test');
   useEffect(() => {
     if (!b || !canIntake) return;
@@ -39,14 +39,14 @@ export default function Trace() {
     Promise.all(ids.map((x) => db.get(`intakes/${x}`))).then((r) => setIntakes(Object.fromEntries(r.filter(Boolean).map((g: any) => [g.id, g])))).catch(() => {});
   }, [b?.id, b?.status, db]); // eslint-disable-line
   if (!b) {
-    const hits = data.filter((x) => ['qc', 'completed', 'rejected'].includes(x.status) && (!text || `${x.id} ${x.productName}`.toLowerCase().includes(text.toLowerCase())));
+    const hits = data.filter((x) => ['qc', 'completed', 'rejected'].includes(x.status) && (!text || `${x.id} ${x.batchNo} ${x.productName}`.toLowerCase().includes(text.toLowerCase())));
     return <Page title="Trace a batch" about="Start from the batch number on the product. See what went into it, who checked it, and who received it.">
-      <Section><div className="toolbar"><label className="search" style={{ maxWidth: 460 }}><input autoFocus placeholder="Batch number or product" aria-label="Batch number or product" value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && hits[0]) go(`trace/${hits[0].id}`); }} /></label></div><Table rows={hits} loading={loading} to={(x) => `trace/${x.id}`} empty={id ? `No batch called ${id}.` : 'No finished batches match.'} limit={20} cols={[{ h: 'Batch', c: (x) => x.id }, { h: 'Product', c: (x) => x.productName }, { h: 'Made', c: (x) => date(x.finishedOn) }, { h: 'Status', c: (x) => <Status s={x.status} /> }]} /></Section></Page>;
+      <Section><div className="toolbar"><label className="search" style={{ maxWidth: 460 }}><input autoFocus placeholder="Batch number or product" aria-label="Batch number or product" value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && hits[0]) go(`trace/${hits[0].id}`); }} /></label></div><Table rows={hits} loading={loading} to={(x) => `trace/${x.id}`} empty={id ? `No batch called ${id}.` : 'No finished batches match.'} limit={20} cols={[{ h: 'Batch', c: (x) => x.batchNo ?? x.id }, { h: 'Product', c: (x) => x.productName }, { h: 'Made', c: (x) => date(x.finishedOn) }, { h: 'Status', c: (x) => <Status s={x.status} /> }]} /></Section></Page>;
   }
   const sent = dispatches.filter((d) => d.status !== 'cancelled').flatMap((d) => d.lines.flatMap((l) => l.lots.filter((x) => x.id === b.id).map((x) => ({ id: d.id, d, qty: x.qty }))));
   const total = sent.reduce((a, s) => a + s.qty, 0);
   return (
-    <Page title={`Trace ${b.id}`} about={b.productName} back="trace" actions={<><a className="btn" href={`#/production/${b.id}`}>Production record</a><button className="btn" onClick={() => setPrint(true)}>Print QR labels</button></>}>
+    <Page title={`Trace ${b.batchNo ?? b.id}`} about={`${b.productName}, record ${b.id}`} back="trace" actions={<><a className="btn" href={`#/production/${b.id}`}>Production record</a><button className="btn" onClick={() => setPrint(true)}>Print QR labels</button></>}>
       <Section title="The story of this batch"><ol className="trail">
         <li><h3>Materials</h3><div className="table-wrap keep"><table><thead><tr><th>Material</th><th className="num">Used</th><th>Lot</th><th>Supplier and test</th></tr></thead><tbody>{b.lines.flatMap((l) => l.lots.map((x) => { const g = intakes[x.id]; const t = g?.lines.find((y) => y.m === l.m); return <tr key={l.m + x.id}><td>{l.name}</td><td className="num">{num(x.qty)} {l.unit}</td><td>{x.no}{x.exp && <span className="sub">expires {date(x.exp)}</span>}</td><td>{g ? <><a href={`#/quality/${g.id}`}>{g.supplierName}</a><span className="sub">arrived {date(g.date)}, tested by {g.testedBy}{t?.sample ? `, sample at ${t.sampleAt}` : ''}</span></> : x.id.startsWith('GRN-') ? 'Delivery record' : 'Opening stock'}</td></tr>; }))}</tbody></table></div></li>
         <li><h3>Production</h3><Facts items={[['Made', date(b.finishedOn)], ['Responsible', b.responsible], ['Formula', `${b.formulaName}, version ${b.formulaVersion}`], ['Good pieces', num(b.good)], ['Lost', b.lost ? `${num(b.lost)}: ${b.lossReason}` : 'None'], ['Expires', date(b.expiry)]]} /></li>

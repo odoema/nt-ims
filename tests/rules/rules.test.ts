@@ -9,7 +9,7 @@ import { today } from '../../src/core/format';
 import { decideAdjustment, saveMaterial, saveProduct, submitAdjustment } from '../../src/core/flows/stock';
 import { approvePurchase, createPurchase, paySupplier, receiveGoods, savePartner, testGoods } from '../../src/core/flows/purchasing';
 import { finishProduction, inspectBatch, planProduction, saveFormula, startProduction } from '../../src/core/flows/production';
-import { attachPhoto, createOrder, deliverDispatch, prepareDispatch, recordPastDispatch, recordPayment, returnDispatch, reversePayment, sendDispatch } from '../../src/core/flows/sales';
+import { attachPhoto, createOrder, deliverDispatch, prepareDispatch, quickSale, recordPastDispatch, recordPayment, returnDispatch, reversePayment, sendDispatch } from '../../src/core/flows/sales';
 import { invitePerson, loadCatalogue, saveCompany } from '../../src/core/flows/admin';
 import { integrityCheck } from '../../src/core/integrity';
 
@@ -39,7 +39,7 @@ async function businessDay() {
   const admin = as('admin'), store = as('storekeeper'), prod = as('production'), q = as('qc'), sales = as('sales'), disp = as('dispatch');
   await saveCompany(admin, { name: 'NT', address: '', phone: '', email: '', tin: '', payTo: '', expiryDays: 60 });
   await saveMaterial(store, 'SHEA', true, { name: 'Shea', kind: 'raw', unit: 'kg', category: '', min: 0, price: 0, active: true });
-  await saveProduct(admin, 'CREAM', true, { name: 'Cream', category: '', size: '', price: 20000, min: 0, shelfDays: 90, active: true });
+  await saveProduct(admin, 'CREAM', true, { name: 'Cream', category: '', size: '', price: 20000, min: 0, shelfMonths: 24, batchCode: 'SC', active: true });
   const sup = await savePartner(store, 'suppliers', null, { name: 'S', active: true });
   const cus = await savePartner(sales, 'customers', null, { name: 'C', address: 'Kampala', active: true });
   const po = await createPurchase(store, { supplierId: sup, date: today(), lines: [{ m: 'SHEA', qty: 20, price: 10000 }] });
@@ -63,6 +63,7 @@ async function businessDay() {
   await deliverDispatch(disp, dn, { recipient: 'S', date: today(), delivered: {}, remarks: '' });
   await returnDispatch(disp, dn, { good: { CREAM: 1 }, damaged: { CREAM: 1 }, reason: 'dent', date: today() });
   await recordPastDispatch(disp, { date: '2026-12-22', customerId: cus, destination: 'Town', method: '', signedBy: '', remarks: '', lines: [{ p: 'CREAM', qty: 6 }] });
+  await quickSale(sales, { customerId: cus, date: today(), lines: [{ p: 'CREAM', qty: 2, price: 20000 }], paid: 30000, method: 'Cash', ref: '', soldBy: '', notes: '' });
   const mat = await admin.db.get('materials/SHEA');
   const [lotId, lot] = Object.entries<any>(mat.lots)[0];
   const { no: adj } = await submitAdjustment(store, { type: 'DAMAGE', reason: 'spilt', lines: [{ k: 'm', id: 'SHEA', name: 'Shea', unit: 'kg', lotId, lotNo: lot.no, d: -0.3 }] });
@@ -76,7 +77,7 @@ describe('the rules allow the real work', () => {
     const r = await businessDay();
     const { db } = as('admin');
     expect((await db.get('materials/SHEA')).qty).toBe(8.9);
-    expect(await db.get('products/CREAM')).toMatchObject({ qty: 28, reserved: 0, damaged: 1 });
+    expect(await db.get('products/CREAM')).toMatchObject({ qty: 26, reserved: 0, damaged: 1 });
     expect((await db.get(`orders/${r.so}`)).paid).toBe(90000);
     expect(integrityCheck(await db.list('materials'), await db.list('products'), await db.list('journals'), await db.list('orders'))).toEqual([]);
   });
@@ -129,6 +130,7 @@ describe('the rules stop cheating', () => {
     await expect(decideAdjustment(roleless, r.adj, true, '')).rejects.toThrow();
     await expect(submitAdjustment(roleless, { type: 'CORRECTION', reason: 'x', lines: [{ k: 'p', id: 'CREAM', name: 'C', unit: 'pcs', lotId: r.bn, lotNo: r.bn, d: -5 }] })).rejects.toThrow(/refused/);
     await expect(createOrder(roleless, { customerId: 'CUS-' + today().slice(0, 4) + '-0001', date: today(), discount: 5000, lines: [{ p: 'CREAM', qty: 1, price: 20000 }] })).rejects.toThrow(/refused/);
+    await expect(quickSale({ ...as('dispatch'), user: { ...as('dispatch').user, perms: ALL_PERMS } }, { customerId: 'CUS-' + today().slice(0, 4) + '-0001', date: today(), lines: [{ p: 'CREAM', qty: 1, price: 20000 }], paid: 20000, method: 'Cash', ref: '', soldBy: '', notes: '' })).rejects.toThrow(/refused/);
     await assertFails(getDoc(doc(fs('sales'), 'formulas/x')));
     await assertFails(getDoc(doc(fs('dispatch'), 'materials/SHEA')));
     await assertFails(updateDoc(doc(fs('sales'), 'users/sales'), { perms: ALL_PERMS }));

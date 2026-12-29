@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import type { Dispatch, Order, Partner, Payment, Product } from '../../core/types';
 import { addDays, date, num, today, ugx } from '../../core/format';
-import { available, balance, cancelOrder, createOrder, recordPayment, reserveOrder, reversePayment } from '../../core/flows/sales';
+import { available, balance, cancelOrder, createOrder, quickSale, recordPayment, reserveOrder, reversePayment } from '../../core/flows/sales';
 import { invoicePdf, receiptPdf, save } from '../../core/files';
 import { Area, AskReason, Facts, Icon, match, Note, Num, NumField, Page, Pick, PickField, Search, Section, Sheet, Status, Table, Tabs, Text } from '../kit';
 import { go, useAction, useAll, useCan, useCol, useCompany, useRecent, useRoute, useSession } from '../store';
-import { PaySheet } from './Purchases';
+import { METHODS, PaySheet } from './Purchases';
 import { PrepareSheet } from './Dispatch';
 
 export function NewOrder({ onClose }: { onClose: () => void }) {
@@ -26,6 +26,29 @@ export function NewOrder({ onClose }: { onClose: () => void }) {
         <button type="button" className="btn quiet" onClick={() => setLines([...lines, { p: '', qty: 0, price: 0 }])}><Icon n="plus" size={16} />Add another</button></div>
       <div className="form">{can('orders.discount') && <NumField label="Discount on the whole order (UGX)" value={v.discount} onChange={(discount) => set({ ...v, discount })} wide />}<Area label="Notes" value={v.notes} onChange={(notes) => set({ ...v, notes })} /></div>
       <div className="totals"><div><span>Subtotal</span><span>{ugx(sub)}</span></div>{!!v.discount && <div><span>Discount</span><span>- {ugx(v.discount)}</span></div>}<div className="big"><span>Total</span><span>{ugx(sub - v.discount)}</span></div></div>
+    </Sheet>
+  );
+}
+
+export function QuickSale({ onClose }: { onClose: () => void }) {
+  const { ctx, user } = useSession();
+  const customers = useAll<Partner>('customers', 'customers.view').data.filter((c) => c.active).sort((a, b) => a.name.localeCompare(b.name));
+  const products = useAll<Product>('products', 'products.view').data.filter((p) => p.active).sort((a, b) => a.name.localeCompare(b.name));
+  const [v, set] = useState({ customerId: '', date: today(), method: 'MTN Mobile Money', ref: '', soldBy: user.name, notes: '' });
+  const [paid, setPaid] = useState<number | null>(null);
+  const [lines, setLines] = useState([{ p: '', qty: 0, price: 0 }]);
+  const line = (i: number, p: object) => setLines(lines.map((l, k) => (k === i ? { ...l, ...p } : l)));
+  const total = lines.reduce((a, l) => a + l.qty * l.price, 0);
+  return (
+    <Sheet wide title="Quick sale" onClose={onClose} saveLabel="Record sale" done={(r) => `Sale recorded, ${ugx(r.total)}. Stock has gone down`} onSave={() => quickSale(ctx, { ...v, lines, paid: paid ?? total })}>
+      <p>For goods already handed over. The sale, the payment and the stock are recorded together.</p>
+      {!customers.length && <Note tone="warn">Add a contact first. One called “Walk-in customers” is enough for small sales.</Note>}
+      <div className="form"><PickField label="Customer" value={v.customerId} onChange={(customerId) => set({ ...v, customerId })} options={customers.map((c) => [c.id, c.name])} /><Text label="Date" type="date" value={v.date} onChange={(d) => set({ ...v, date: d })} max={today()} /></div>
+      <div className="lines"><div className="row head"><span>Product</span><span>Quantity</span><span>Free stock</span><span>Price each</span><span /></div>
+        {lines.map((l, i) => { const p = products.find((x) => x.id === l.p); const free = p ? available(p) : 0; return <div className="row" key={i}><Pick label="Product" value={l.p} onChange={(id) => line(i, { p: id, price: products.find((x) => x.id === id)?.price ?? 0 })} options={products.map((x) => [x.id, `${x.name} ${x.size}`, x.category])} /><Num label="Quantity" value={l.qty} onChange={(qty) => line(i, { qty })} /><span className={l.qty > free ? 'bad-t' : ''}>{p ? `${num(free)} free` : ''}</span><Num label="Price each" value={l.price} onChange={(price) => line(i, { price })} /><button type="button" className="iconbtn" aria-label="Remove line" onClick={() => setLines(lines.filter((_, k) => k !== i))}><Icon n="close" size={16} /></button></div>; })}
+        <button type="button" className="btn quiet" onClick={() => setLines([...lines, { p: '', qty: 0, price: 0 }])}><Icon n="plus" size={16} />Add another</button></div>
+      <div className="totals"><div className="big"><span>Total</span><span>{ugx(total)}</span></div></div>
+      <div className="form"><NumField label="Paid now (UGX)" value={paid ?? total} onChange={setPaid} hint={paid !== null && paid < total ? `${ugx(total - paid)} stays on the customer’s balance` : 'Paid in full'} /><PickField label="Paid by" value={v.method} onChange={(method) => set({ ...v, method })} options={METHODS} placeholder={null} /><Text label="Mobile money or bank reference" value={v.ref} onChange={(ref) => set({ ...v, ref })} /><Text label="Sold by" value={v.soldBy} onChange={(soldBy) => set({ ...v, soldBy })} /><Area label="Notes" value={v.notes} onChange={(notes) => set({ ...v, notes })} /></div>
     </Sheet>
   );
 }
@@ -70,16 +93,16 @@ export default function Orders() {
   const { data, loading, error } = useRecent<Order>('orders', 'orders.view');
   const [tab, setTab] = useState('open');
   const [q, setQ] = useState('');
-  const [add, setAdd] = useState(false);
+  const [add, setAdd] = useState('');
   if (id) { const o = data.find((x) => x.id === id); return o ? <Detail o={o} /> : <Page title={loading ? 'Loading' : 'Order not found'} back="orders">{null}</Page>; }
   const open = data.filter((o) => ['pending', 'part_dispatched'].includes(o.status)), owed = data.filter((o) => balance(o) > 0 && o.status !== 'cancelled');
   const rows = (tab === 'open' ? open : tab === 'owed' ? owed : data).filter((o) => match(q, o.customerName, o.id, ...o.lines.map((l) => l.name)));
   return (
-    <Page title="Orders" about="Saving an order reserves the stock, so the same pieces are never promised twice." actions={can('orders.edit') && <button className="btn primary" onClick={() => setAdd(true)}>New order</button>}>
+    <Page title="Orders" about="Saving an order reserves the stock, so the same pieces are never promised twice." actions={<>{can('sales.quick') && <button className="btn" onClick={() => setAdd('quick')}>Quick sale</button>}{can('orders.edit') && <button className="btn primary" onClick={() => setAdd('order')}>New order</button>}</>}>
       <Tabs value={tab} onChange={setTab} tabs={[['open', 'To send', open.length], ['owed', 'Not fully paid', owed.length], ['all', 'All orders']]} />
       <Section><div className="toolbar"><Search value={q} onChange={setQ} placeholder="Search customer, order or product" /></div>
         <Table rows={rows} loading={loading} to={(o) => `orders/${o.id}`} empty={error ?? (tab === 'open' ? 'No orders waiting to be sent.' : 'No orders here.')} cols={[{ h: 'Customer', c: (o) => <>{o.customerName}<span className="sub">{o.lines.map((l) => `${num(l.qty)} ${l.name}`).join(', ')}</span></> }, { h: 'Order', c: (o) => o.id }, { h: 'Date', c: (o) => date(o.date) }, { h: 'Total', num: true, c: (o) => ugx(o.total) }, { h: 'Balance', num: true, c: (o) => ugx(balance(o)) }, { h: 'Status', c: (o) => <Status s={o.status} /> }]} /></Section>
-      {add && <NewOrder onClose={() => setAdd(false)} />}
+      {add === 'order' && <NewOrder onClose={() => setAdd('')} />}{add === 'quick' && <QuickSale onClose={() => setAdd('')} />}
     </Page>
   );
 }

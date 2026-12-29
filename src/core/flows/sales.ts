@@ -50,7 +50,7 @@ export async function createOrder(ctx: Ctx, v: {
     const no = await t.next('SO');
     await t.create(`orders/${no}`, {
       customerId: v.customerId, customerName: c.name, date: v.date, due: v.due || null, destination: v.destination || c.address || null,
-      lines, subtotal, discount, total: subtotal - discount, paid: 0, returnsValue: 0, cogs: 0, status: 'pending', notes: v.notes || null, cancelReason: null, _p: null,
+      lines, subtotal, discount, total: subtotal - discount, paid: 0, returnsValue: 0, cogs: 0, status: 'pending', counter: false, notes: v.notes || null, cancelReason: null, _p: null,
     });
     const short = lines.filter((l) => l.reserved < l.qty);
     return {
@@ -145,7 +145,7 @@ export async function prepareDispatch(ctx: Ctx, orderId: string, v: DispatchDeta
     await t.create(`dispatches/${no}`, {
       orderId, customerId: o.customerId, customerName: o.customerName, date: v.date || today(), lines, status: 'pending',
       destination: v.destination.trim(), method: v.method, vehicle: v.vehicle || null, driver: v.driver || null, phone: v.phone || null, parcelRef: null,
-      authorizedBy: null, recipient: v.recipient || null, deliveredOn: null, remarks: v.remarks || null, photos: [], legacy: false, signedBy: null,
+      authorizedBy: null, recipient: v.recipient || null, deliveredOn: null, remarks: v.remarks || null, photos: [], transportCost: 0, counter: false, legacy: false, signedBy: null,
     });
     t.update(`orders/${orderId}`, { lines: orderLines });
     return { action: 'create', entity: 'dispatch', ref: no, summary: `Prepared goods for ${o.customerName}, ${v.destination.trim()}`, result: no };
@@ -201,12 +201,12 @@ export async function sendDispatch(ctx: Ctx, no: string) {
   });
 }
 
-export async function updateDispatch(ctx: Ctx, no: string, v: { inTransit?: boolean; parcelRef?: string; vehicle?: string; driver?: string; phone?: string }) {
+export async function updateDispatch(ctx: Ctx, no: string, v: { inTransit?: boolean; parcelRef?: string; vehicle?: string; driver?: string; phone?: string; transportCost?: number }) {
   need(ctx, 'dispatch.edit', 'update deliveries');
   return act(ctx, async (t) => {
     const d = await t.must<Dispatch>(`dispatches/${no}`, 'Dispatch');
     if (['cancelled', 'delivered', 'returned'].includes(d.status)) fail('This dispatch is closed.');
-    const patch: any = { parcelRef: v.parcelRef ?? d.parcelRef ?? null, vehicle: v.vehicle ?? d.vehicle ?? null, driver: v.driver ?? d.driver ?? null, phone: v.phone ?? d.phone ?? null };
+    const patch: any = { parcelRef: v.parcelRef ?? d.parcelRef ?? null, vehicle: v.vehicle ?? d.vehicle ?? null, driver: v.driver ?? d.driver ?? null, phone: v.phone ?? d.phone ?? null, transportCost: v.transportCost ?? d.transportCost ?? 0 };
     if (v.inTransit) {
       if (d.status !== 'dispatched') fail('Only dispatched goods can be marked in transit.');
       patch.status = 'in_transit';
@@ -284,6 +284,44 @@ export async function returnDispatch(ctx: Ctx, no: string, v: { good: Record<str
   });
 }
 
+/** Goods sold and handed over on the spot: sale, payment and stock in one step. */
+export async function quickSale(ctx: Ctx, v: { customerId: string; date: string; lines: { p: string; qty: number; price: number }[]; paid: number; method: string; ref: string; soldBy: string; notes: string }) {
+  need(ctx, 'sales.quick', 'record quick sales');
+  if (!v.customerId) fail('Choose the customer. Use a "Walk-in customers" contact for people you do not register.');
+  if (v.date > today()) fail('The date is in the future.');
+  const wanted = v.lines.filter((l) => l.p);
+  if (!wanted.length) fail('Add at least one product.');
+  if (wanted.some((l) => !(l.qty > 0) || !Number.isInteger(l.qty) || l.price < 0)) fail('Every line needs a whole number and a price.');
+  if (new Set(wanted.map((l) => l.p)).size !== wanted.length) fail('The same product is listed twice. Combine the lines.');
+  return act(ctx, async (t) => {
+    const c = await t.must<Partner>(`customers/${v.customerId}`, 'Customer');
+    const moves: Move[] = [], lines: OrderLine[] = [], sent: DispatchLine[] = [];
+    let cogs = 0;
+    for (const w of wanted) {
+      const p = await t.must<Product>(`products/${w.p}`, 'Product');
+      if (w.price < p.price && !can(ctx.user, 'orders.discount')) fail(`${p.name} sells at ${ugx(p.price)}. Your account cannot give discounts.`);
+      if (w.qty > available(p)) fail(`${p.name}: only ${num(available(p))} free to sell. The rest is reserved or not in stock.`);
+      const pick = pickLots(p.lots, w.qty);
+      if (pick.short) fail(`${p.name}: only ${num(w.qty - pick.short)} in date and in stock.`);
+      moves.push(...pick.picked.map((y) => ({ k: 'p' as const, id: w.p, lotId: y.id, d: y.d })));
+      cogs += pick.picked.reduce((a, y) => a + y.qty * y.cost, 0);
+      lines.push({ p: w.p, name: p.name, qty: w.qty, list: p.price, price: w.price, reserved: 0, preparing: 0, dispatched: w.qty, returned: 0 });
+      sent.push({ p: w.p, name: p.name, qty: w.qty, price: w.price, lots: pick.picked.map(({ d: _d, ...y }) => y), delivered: w.qty, returned: 0, damaged: 0 });
+    }
+    const total = Math.round(lines.reduce((a, l) => a + l.qty * l.price, 0));
+    if (v.paid < 0 || v.paid > total || !Number.isInteger(v.paid)) fail(`The amount paid must be between 0 and ${ugx(total)}.`);
+    const no = await t.next('SO'), dn = await t.next('DN'), rct = v.paid ? await t.next('RCT') : null;
+    await t.post({ type: 'SALE', ref: no, party: c.name, reason: `Sold to ${c.name}`, date: v.date, moves });
+    await t.create(`orders/${no}`, { customerId: v.customerId, customerName: c.name, date: v.date, due: v.date, destination: c.address || null, lines, subtotal: total, discount: 0, total, paid: v.paid, returnsValue: 0, cogs: r2(cogs), status: 'completed', counter: true, notes: v.notes || null, cancelReason: null, _p: rct, _j: t.journalId });
+    await t.create(`dispatches/${dn}`, {
+      orderId: no, customerId: v.customerId, customerName: c.name, date: v.date, lines: sent, status: 'delivered', destination: c.address || 'Handed over', method: 'By hand', vehicle: null, driver: null, phone: c.phone || null,
+      parcelRef: null, authorizedBy: null, recipient: c.name, deliveredOn: v.date, remarks: null, photos: [], transportCost: 0, counter: true, legacy: false, signedBy: v.soldBy || ctx.user.name, _j: t.journalId,
+    });
+    if (rct) await t.create(`payments/${rct}`, { orderId: no, customerId: v.customerId, customerName: c.name, date: v.date, amount: v.paid, method: v.method, ref: v.ref || null, reversalOf: null, reason: null });
+    return { action: 'sell', entity: 'order', ref: no, summary: `Quick sale to ${c.name}, ${ugx(total)}, paid ${ugx(v.paid)}: ${lines.map((l) => `${num(l.qty)} ${l.name}`).join(', ')}`, result: { no, total } };
+  });
+}
+
 /** Copies an entry from the paper dispatch book. The goods already left, so stock is untouched. */
 export async function recordPastDispatch(ctx: Ctx, v: {
   date: string; customerId: string; destination: string; method: string; signedBy: string; remarks: string; lines: { p: string; qty: number }[];
@@ -304,7 +342,7 @@ export async function recordPastDispatch(ctx: Ctx, v: {
     await t.create(`dispatches/${no}`, {
       orderId: '', customerId: v.customerId, customerName: c.name, date: v.date, lines, status: 'dispatched', destination: v.destination || c.address || '',
       method: v.method, vehicle: null, driver: null, phone: c.phone || null, parcelRef: null, authorizedBy: null, recipient: null, deliveredOn: null,
-      remarks: v.remarks || null, photos: [], legacy: true, signedBy: v.signedBy || null,
+      remarks: v.remarks || null, photos: [], transportCost: 0, counter: false, legacy: true, signedBy: v.signedBy || null,
     });
     return { action: 'create', entity: 'dispatch', ref: no, summary: `Copied from dispatch book: ${v.date}, ${c.name}`, result: no };
   });

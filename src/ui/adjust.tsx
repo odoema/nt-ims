@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { AdjustType, Lots, StockKind } from '../core/types';
-import { addDays, JOURNAL_LABEL, num, today } from '../core/format';
+import { addMonths, JOURNAL_LABEL, num, today } from '../core/format';
 import { r6 } from '../core/units';
 import { submitAdjustment } from '../core/flows/stock';
 import { Area, Note, NumField, PickField, Sheet, Text } from './kit';
@@ -33,9 +33,9 @@ export function AdjustSheet({ k, item, unit, onClose }: { k: StockKind; item: It
   );
 }
 
-export function OpeningSheet({ k, item, unit, price, shelfDays, onClose }: { k: StockKind; item: Item; unit: string; price: number; shelfDays?: number; onClose: () => void }) {
+export function OpeningSheet({ k, item, unit, price, shelfMonths, onClose }: { k: StockKind; item: Item; unit: string; price: number; shelfMonths?: number; onClose: () => void }) {
   const { ctx } = useSession();
-  const [v, set] = useState({ qty: 0, cost: price, no: '', exp: shelfDays ? addDays(today(), shelfDays) : '', loc: '', reason: 'Opening stock count' });
+  const [v, set] = useState({ qty: 0, cost: price, no: '', exp: shelfMonths ? addMonths(today(), shelfMonths) : '', loc: '', reason: 'Opening stock count' });
   return (
     <Sheet title={`Opening stock for ${item.name}`} onClose={onClose} saveLabel="Submit" done={doneText} onSave={() => submitAdjustment(ctx, { type: 'OPENING', reason: v.reason, lines: [{ k, id: item.id, name: item.name, unit, lotId: null, lotNo: v.no, d: v.qty, cost: v.cost, exp: v.exp || null, loc: v.loc || null }] })}>
       <p>Use this once, for stock you already had before starting the system. New deliveries go through Purchases, and new batches through Production.</p><Approval />

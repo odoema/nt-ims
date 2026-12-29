@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import type { Formula, Material, Product, Production as Batch } from '../../core/types';
 import { usableQty } from '../../core/engine';
-import { addDays, date, num, today, ugx } from '../../core/format';
+import { addMonths, batchNumber, date, num, today, ugx } from '../../core/format';
 import { r6 } from '../../core/units';
 import { cancelProduction, finishProduction, planProduction, scaleFormula, startProduction } from '../../core/flows/production';
 import { Area, AskReason, Facts, match, Note, Num, NumField, Page, PickField, Search, Section, Sheet, Status, Steps, Table, Tabs, Text } from '../kit';
@@ -51,10 +51,10 @@ function FinishSheet({ b, onClose }: { b: Batch; onClose: () => void }) {
   const product = useAll<Product>('products', 'products.view').data.find((p) => p.id === b.productId);
   const [used, setUsed] = useState<Record<string, number>>(Object.fromEntries(b.lines.map((l) => [l.m, l.issued])));
   const [wasted, setWasted] = useState<Record<string, number>>({});
-  const [v, set] = useState({ good: b.qty, lost: 0, lossReason: '', date: today(), expiry: product?.shelfDays ? addDays(today(), product.shelfDays) : '', overhead: b.overhead });
+  const [v, set] = useState({ good: b.qty, lost: 0, lossReason: '', date: today(), expiry: product?.shelfMonths ? addMonths(today(), product.shelfMonths) : '', overhead: b.overhead, batchNo: product ? batchNumber(product.batchCode, today()) : '' });
   return (
     <Sheet wide title={`Finish batch ${b.id}`} onClose={onClose} saveLabel="Finish and send to quality" done="Batch finished. It now needs a quality check" onSave={() => finishProduction(ctx, b.id, { ...v, used, wasted }).then(() => true)}>
-      <div className="form"><NumField label="Good pieces made" value={v.good} onChange={(good) => set({ ...v, good })} hint={`${num(b.qty)} planned`} /><NumField label="Pieces lost" value={v.lost} onChange={(lost) => set({ ...v, lost })} /><Text label="Finished on" type="date" value={v.date} onChange={(d) => set({ ...v, date: d, expiry: product?.shelfDays ? addDays(d, product.shelfDays) : v.expiry })} max={today()} /><Text label="Expiry date on the product" type="date" value={v.expiry} onChange={(expiry) => set({ ...v, expiry })} /></div>
+      <div className="form"><NumField label="Good pieces made" value={v.good} onChange={(good) => set({ ...v, good })} hint={`${num(b.qty)} planned`} /><NumField label="Pieces lost" value={v.lost} onChange={(lost) => set({ ...v, lost })} /><Text label="Finished on" type="date" value={v.date} onChange={(d) => set({ ...v, date: d, expiry: product?.shelfMonths ? addMonths(d, product.shelfMonths) : v.expiry, batchNo: product ? batchNumber(product.batchCode, d) : v.batchNo })} max={today()} /><Text label="Expiry date on the product" type="date" value={v.expiry} onChange={(expiry) => set({ ...v, expiry })} /><Text label="Batch number on the label" value={v.batchNo} onChange={(batchNo) => set({ ...v, batchNo })} hint="Write this on every product. Add A or B if you make two batches in one day." wide /></div>
       <h3>What was really used</h3><p>If less was used than issued, the rest goes back to the store. If more was used, it is taken from stock.</p>
       <div className="table-wrap keep"><table><thead><tr><th>Material</th><th className="num">Issued</th><th className="num">Used</th><th className="num">Of which wasted</th></tr></thead><tbody>{b.lines.map((l) => <tr key={l.m}><td>{l.name}<span className="sub">{l.unit}</span></td><td className="num">{num(l.issued)}</td><td style={{ width: 120 }}><Num label={`${l.name} used`} value={used[l.m]} onChange={(n) => setUsed({ ...used, [l.m]: n })} /></td><td style={{ width: 120 }}><Num label={`${l.name} wasted`} value={wasted[l.m] ?? 0} onChange={(n) => setWasted({ ...wasted, [l.m]: n })} /></td></tr>)}</tbody></table></div>
       <div style={{ height: 18 }} /><div className="form"><NumField label="Labour, energy and other cost (UGX)" value={v.overhead} onChange={(overhead) => set({ ...v, overhead })} wide /><Area label="Reason for losses or waste" value={v.lossReason} onChange={(lossReason) => set({ ...v, lossReason })} hint="Required if anything was lost or wasted" /></div>
@@ -70,7 +70,7 @@ function Detail({ b }: { b: Batch }) {
   const at = { planned: 0, in_progress: 1, qc: 2, completed: 4, rejected: 2, cancelled: b.startedOn ? 1 : 0 }[b.status];
   const done = ['qc', 'completed', 'rejected'].includes(b.status);
   return (
-    <Page title={b.productName} about={`Batch ${b.id}`} back="production" actions={<>
+    <Page title={b.productName} about={b.batchNo ? `Batch ${b.batchNo}, record ${b.id}` : `Record ${b.id}`} back="production" actions={<>
       {b.status === 'planned' && can('stock.issue') && <button className="btn primary" onClick={() => setSheet('start')}>Issue materials and start</button>}
       {b.status === 'in_progress' && can('production.edit') && <button className="btn primary" onClick={() => setSheet('finish')}>Finish batch</button>}
       {b.status === 'qc' && can('qc.approve') && <a className="btn primary" href={`#/quality/${b.id}`}>Go to quality check</a>}
@@ -103,12 +103,12 @@ export default function ProductionPage() {
   const preset: [string, number] = id.startsWith('new:') ? [id.split(':')[1], +id.split(':')[2]] : ['', 0];
   if (id && !preset[0]) { const b = data.find((x) => x.id === id); return b ? <Detail b={b} /> : <Page title={loading ? 'Loading' : 'Batch not found'} back="production">{null}</Page>; }
   const open = data.filter((b) => ['planned', 'in_progress', 'qc'].includes(b.status));
-  const rows = (tab === 'open' ? open : data.filter((b) => !open.includes(b))).filter((b) => match(q, b.productName, b.id, b.responsible));
+  const rows = (tab === 'open' ? open : data.filter((b) => !open.includes(b))).filter((b) => match(q, b.productName, b.id, b.batchNo, b.responsible));
   return (
     <Page title="Production" about="Plan a batch, issue the materials, record what was made, then send it to quality." actions={can('production.edit') && <button className="btn primary" onClick={() => setAdd(true)}>Plan a batch</button>}>
       <Tabs value={tab} onChange={setTab} tabs={[['open', 'Open batches', open.length], ['done', 'Finished and closed']]} />
       <Section><div className="toolbar"><Search value={q} onChange={setQ} placeholder="Search product, batch or person" /></div>
-        <Table rows={rows} loading={loading} to={(b) => `production/${b.id}`} empty={error ?? (tab === 'open' ? 'No open batches. Plan one to start.' : 'No finished batches yet.')} cols={[{ h: 'Product', c: (b) => b.productName }, { h: 'Batch', c: (b) => b.id }, { h: 'Date', c: (b) => date(b.finishedOn ?? b.date) }, { h: 'Planned', num: true, c: (b) => num(b.qty) }, { h: 'Good', num: true, c: (b) => (b.good ? num(b.good) : '') }, { h: 'Responsible', c: (b) => b.responsible }, { h: 'Status', c: (b) => <Status s={b.status} /> }]} /></Section>
+        <Table rows={rows} loading={loading} to={(b) => `production/${b.id}`} empty={error ?? (tab === 'open' ? 'No open batches. Plan one to start.' : 'No finished batches yet.')} cols={[{ h: 'Product', c: (b) => b.productName }, { h: 'Batch', c: (b) => b.batchNo ?? b.id }, { h: 'Date', c: (b) => date(b.finishedOn ?? b.date) }, { h: 'Planned', num: true, c: (b) => num(b.qty) }, { h: 'Good', num: true, c: (b) => (b.good ? num(b.good) : '') }, { h: 'Responsible', c: (b) => b.responsible }, { h: 'Status', c: (b) => <Status s={b.status} /> }]} /></Section>
       {(add || preset[0]) && <PlanSheet preset={preset} onClose={() => { setAdd(false); if (location.hash.includes('new:')) go('production'); }} />}
     </Page>
   );

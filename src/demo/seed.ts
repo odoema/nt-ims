@@ -50,7 +50,7 @@ export async function buildDemo(): Promise<MemoryDb> {
 
   for (const [id, price, min] of [['SOAP-TM', 5000, 60], ['SOAP-BLK', 5000, 60], ['HIB-TEA', 8000, 40], ['CREAM-ANT', 20000, 30]] as const) {
     const p = (await db.get(`products/${id}`))!;
-    await saveProduct(ctx, id, false, { ...p, price, min, shelfDays: 540 });
+    await saveProduct(ctx, id, false, { ...p, price, min, shelfMonths: 24 });
   }
   const f1 = await saveFormula(ctx, null, { productId: 'SOAP-TM', name: 'Sample recipe', batchQty: 100, overhead: 40000, change: '', active: true, lines: [
     { m: 'RM-SHEA', name: 'Raw shea butter', kind: 'raw', qty: 9, unit: 'kg' }, { m: 'RM-COCO', name: 'Coconut oil', kind: 'raw', qty: 2500, unit: 'ml' },

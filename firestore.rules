@@ -75,13 +75,19 @@ service cloud.firestore {
           : t == 'USAGE' ? 'production.edit'
           : t == 'PRODUCTION' ? 'qc.approve'
           : t == 'DISPATCH' ? 'dispatch.approve'
+          : t == 'SALE' ? 'sales.quick'
           : t == 'CUSTOMER_RETURN' ? 'dispatch.edit'
           : 'stock.approve';
       }
       allow read: if can('ledger.view') || can('reports.view');
       allow create: if can(permFor(next().type)) && fresh() && next().at == request.time && next().by == request.auth.uid
-        && next().type in ['OPENING', 'RECEIPT', 'ISSUE', 'USAGE', 'PRODUCTION', 'DISPATCH', 'CUSTOMER_RETURN', 'DAMAGE', 'EXPIRED', 'WASTAGE', 'CORRECTION']
+        && next().type in ['OPENING', 'RECEIPT', 'ISSUE', 'USAGE', 'PRODUCTION', 'DISPATCH', 'SALE', 'CUSTOMER_RETURN', 'DAMAGE', 'EXPIRED', 'WASTAGE', 'CORRECTION']
         && next().reason.size() > 0 && next().ref.size() > 0 && next().lines.size() > 0;
+    }
+
+    function saleJournal() {
+      let j = getAfter(/databases/$(db)/documents/journals/$(next()._j)).data;
+      return j.type == 'SALE' && j.at == request.time && j.by == request.auth.uid;
     }
 
     match /materials/{id} {
@@ -96,7 +102,7 @@ service cloud.firestore {
       allow create: if can('products.edit') && fresh() && next().qty == 0 && next().value == 0 && next().reserved == 0 && next().lots.size() == 0
         && (next().price == 0 || can('products.price'));
       allow update: if stamped() && (
-        (can('products.edit') && only(['name', 'category', 'size', 'min', 'shelfDays', 'notes', 'active', 'price'])
+        (can('products.edit') && only(['name', 'category', 'size', 'min', 'shelfMonths', 'batchCode', 'notes', 'active', 'price'])
           && (!changed('price') || can('products.price')))
         || ((can('orders.edit') || can('dispatch.approve')) && only(['reserved']) && next().reserved >= 0)
         || (active() && only(['lots', 'qty', 'value', '_j', 'produced', 'dispatched', 'damaged', 'reserved'])
@@ -159,7 +165,7 @@ service cloud.firestore {
           && only(['status', 'lines', 'startedOn', 'overrideReason', 'overrideBy'])
           && (next().overrideReason == null || can('production.override')))
         || (can('production.edit') && resource.data.status == 'in_progress' && next().status == 'qc'
-          && only(['status', 'lines', 'good', 'lost', 'lossReason', 'finishedOn', 'expiry', 'overhead', 'costRaw', 'costPack', 'costTotal', 'unitCost']))
+          && only(['status', 'batchNo', 'lines', 'good', 'lost', 'lossReason', 'finishedOn', 'expiry', 'overhead', 'costRaw', 'costPack', 'costTotal', 'unitCost']))
         || (can('production.edit') && resource.data.status in ['planned', 'in_progress'] && next().status == 'cancelled'
           && only(['status', 'cancelReason']))
         || (can('qc.approve') && resource.data.status == 'qc' && next().status in ['completed', 'rejected']
@@ -176,6 +182,10 @@ service cloud.firestore {
       allow create: if can('orders.edit') && fresh() && next().status == 'pending' && next().paid == 0 && next().cogs == 0
         && next().returnsValue == 0 && next().discount >= 0 && next().total == next().subtotal - next().discount
         && (next().discount == 0 || can('orders.discount'));
+      // A quick sale is born complete, so its stock entry and its payment must exist in the same transaction.
+      allow create: if can('sales.quick') && fresh() && next().status == 'completed' && next().counter == true && next().discount == 0
+        && next().total == next().subtotal && next().returnsValue == 0 && saleJournal()
+        && (next().paid == 0 || getAfter(/databases/$(db)/documents/payments/$(next()._p)).data.amount == next().paid);
       allow update: if stamped() && (
         (can('orders.edit') && only(['lines', 'status', 'cancelReason'])
           && (next().status == resource.data.status || (resource.data.status == 'pending' && next().status == 'cancelled' && resource.data.paid == 0)))
@@ -185,7 +195,7 @@ service cloud.firestore {
     }
     match /payments/{id} {
       allow read: if can('orders.view') || can('payments.record');
-      allow create: if can('payments.record') && fresh() && (
+      allow create: if (can('payments.record') || (can('sales.quick') && next().reversalOf == null)) && fresh() && (
         (next().reversalOf == null && next().amount > 0)
         || (id == next().reversalOf + '-R' && next().reason.size() > 0
           && next().amount == -get(/databases/$(db)/documents/payments/$(next().reversalOf)).data.amount));
@@ -194,6 +204,7 @@ service cloud.firestore {
       allow read: if can('dispatch.view');
       allow create: if can('dispatch.edit') && fresh()
         && ((next().status == 'pending' && next().legacy == false) || (next().status == 'dispatched' && next().legacy == true));
+      allow create: if can('sales.quick') && fresh() && next().status == 'delivered' && next().counter == true && saleJournal();
       allow update: if stamped() && !changed('customerId') && !changed('orderId') && !changed('date') && !changed('legacy') && (
         (can('dispatch.approve') && resource.data.status == 'pending' && next().status == 'dispatched' && only(['status', 'lines', 'authorizedBy']))
         || (can('dispatch.edit') && resource.data.status == 'pending' && next().status in ['pending', 'cancelled'])

@@ -92,7 +92,7 @@ export function Home({ alerts }: { alerts: Alert[] }) {
       <div className="cols">
         <div>
           {(can('production.view') || can('dispatch.view')) && <Section title="Pieces made and sent, last 8 weeks"><Weeks production={production} dispatches={dispatches} /></Section>}
-          {can('production.view') && <Section title="Recent production" side={<a href="#/production">See all</a>}><Table rows={production.slice(0, 5)} to={(b) => `production/${b.id}`} empty="No batches yet." cols={[{ h: 'Product', c: (b) => b.productName }, { h: 'Batch', c: (b) => b.id }, { h: 'Pieces', num: true, c: (b) => num(b.good || b.qty) }, { h: 'Status', c: (b) => <Status s={b.status} /> }]} /></Section>}
+          {can('production.view') && <Section title="Recent production" side={<a href="#/production">See all</a>}><Table rows={production.slice(0, 5)} to={(b) => `production/${b.id}`} empty="No batches yet." cols={[{ h: 'Product', c: (b) => b.productName }, { h: 'Batch', c: (b) => b.batchNo ?? b.id }, { h: 'Pieces', num: true, c: (b) => num(b.good || b.qty) }, { h: 'Status', c: (b) => <Status s={b.status} /> }]} /></Section>}
           {can('purchases.view') && <Section title="Recent purchases" side={<a href="#/purchases">See all</a>}><Table rows={purchases.slice(0, 5)} to={(p) => `purchases/${p.id}`} empty="No purchases yet." cols={[{ h: 'Supplier', c: (p) => p.supplierName }, { h: 'Date', c: (p) => date(p.date) }, { h: 'Total', num: true, c: (p) => ugx(p.total) }, { h: 'Status', c: (p) => <Status s={p.lines.some((l) => l.testing) ? 'testing' : p.status} /> }]} /></Section>}
         </div>
         <Section title="Needs attention"><AlertList alerts={alerts} max={12} /></Section>

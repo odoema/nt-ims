@@ -29,13 +29,13 @@ export async function saveMaterial(ctx: Ctx, id: string, isNew: boolean, v: Mate
   });
 }
 
-export type ProductInput = Pick<Product, 'name' | 'category' | 'size' | 'price' | 'min' | 'shelfDays' | 'notes' | 'active'>;
+export type ProductInput = Pick<Product, 'name' | 'category' | 'size' | 'price' | 'min' | 'shelfMonths' | 'batchCode' | 'notes' | 'active'>;
 export async function saveProduct(ctx: Ctx, id: string, isNew: boolean, v: ProductInput) {
   need(ctx, 'products.edit', 'edit products');
   const c = code(id);
   const data = {
     name: required(v.name, 'Name'), category: v.category || 'General', size: v.size || '', min: v.min || 0,
-    shelfDays: v.shelfDays || 0, notes: v.notes || null, active: v.active,
+    shelfMonths: v.shelfMonths || 0, batchCode: (v.batchCode || c.replace(/[^A-Z]/g, '').slice(0, 4)).toUpperCase().replace(/[^A-Z0-9]/g, ''), notes: v.notes || null, active: v.active,
   };
   return act(ctx, async (t) => {
     let note = '';

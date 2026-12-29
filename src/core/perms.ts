@@ -36,6 +36,7 @@ export const PERMISSIONS: { group: string; items: [key: string, label: string][]
     ['customers.edit', 'Add and edit customers'],
     ['orders.view', 'View orders'],
     ['orders.edit', 'Create and cancel orders'],
+    ['sales.quick', 'Record quick sales'],
     ['orders.discount', 'Give discounts'],
     ['payments.record', 'Record customer payments'],
     ['dispatch.view', 'View dispatches'],
@@ -64,7 +65,7 @@ export const ROLES: Record<string, { label: string; perms: string[] }> = {
     'products.view', 'reports.view'] },
   qc: { label: 'Quality Control Officer', perms: ['materials.view', 'materials.test', 'purchases.view', 'production.view', 'qc.approve', 'products.view', 'reports.view'] },
   sales: { label: 'Sales Officer', perms: [
-    'products.view', 'customers.view', 'customers.edit', 'orders.view', 'orders.edit', 'payments.record', 'dispatch.view', 'reports.view'] },
+    'products.view', 'customers.view', 'customers.edit', 'orders.view', 'orders.edit', 'sales.quick', 'payments.record', 'dispatch.view', 'reports.view'] },
   dispatch: { label: 'Dispatch Officer', perms: [
     'products.view', 'customers.view', 'orders.view', 'dispatch.view', 'dispatch.edit', 'reports.view'] },
 };

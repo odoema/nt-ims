@@ -3,12 +3,12 @@ import { MemoryDb } from '../../src/core/db-memory';
 import type { Ctx } from '../../src/core/engine';
 import type { AppUser } from '../../src/core/types';
 import { ALL_PERMS, ROLES } from '../../src/core/perms';
-import { addDays, today } from '../../src/core/format';
+import { addDays, addMonths, batchNumber, today } from '../../src/core/format';
 import { convert } from '../../src/core/units';
 import { decideAdjustment, saveMaterial, saveProduct, submitAdjustment } from '../../src/core/flows/stock';
 import { approvePurchase, createPurchase, receiveGoods, savePartner, testGoods } from '../../src/core/flows/purchasing';
 import { cancelProduction, finishProduction, inspectBatch, planProduction, saveFormula, scaleFormula, startProduction } from '../../src/core/flows/production';
-import { cancelOrder, createOrder, prepareDispatch, recordPastDispatch, recordPayment, returnDispatch, reversePayment, sendDispatch, deliverDispatch } from '../../src/core/flows/sales';
+import { cancelOrder, createOrder, prepareDispatch, quickSale, recordPastDispatch, recordPayment, returnDispatch, reversePayment, sendDispatch, deliverDispatch } from '../../src/core/flows/sales';
 import { integrityCheck } from '../../src/core/integrity';
 import { buildDemo } from '../../src/demo/seed';
 
@@ -26,7 +26,7 @@ beforeEach(async () => {
   const mat = { category: '', min: 0, price: 0, active: true };
   await saveMaterial(admin, 'shea', true, { ...mat, name: 'Shea', kind: 'raw', unit: 'kg' });
   await saveMaterial(admin, 'JAR', true, { ...mat, name: 'Jar', kind: 'pack', unit: 'pcs' });
-  await saveProduct(admin, 'CREAM', true, { name: 'Cream', category: '', size: '250 g', price: 20000, min: 0, shelfDays: 365, active: true });
+  await saveProduct(admin, 'CREAM', true, { name: 'Cream', category: '', size: '250 g', price: 20000, min: 0, shelfMonths: 24, batchCode: 'SC', active: true });
   await submitAdjustment(admin, { type: 'OPENING', reason: 'count', lines: [
     { k: 'm', id: 'SHEA', name: 'Shea', unit: 'kg', lotId: null, lotNo: 'A', d: 10, cost: 10000, exp: addDays(today(), 100) },
     { k: 'm', id: 'JAR', name: 'Jar', unit: 'pcs', lotId: null, lotNo: 'J', d: 100, cost: 1000 }] });
@@ -177,6 +177,29 @@ describe('orders and dispatch', () => {
     await make(5);
     await recordPastDispatch(admin, { date: '2026-12-22', customerId: customer, destination: 'Town', method: '', signedBy: '', remarks: '', lines: [{ p: 'CREAM', qty: 6 }] });
     expect((await cream()).qty).toBe(5);
+  });
+});
+
+describe('quick sales and labels', () => {
+  it('records a counter sale, its payment and its stock in one step', async () => {
+    await make(10);
+    const sale = (qty: number, paid: number, c = as('sales')) => quickSale(c, { customerId: customer, date: today(), lines: [{ p: 'CREAM', qty, price: 20000 }], paid, method: 'Cash', ref: '', soldBy: 'S', notes: '' });
+    const { no, total } = await sale(3, 50000);
+    expect(total).toBe(60000);
+    expect(await cream()).toMatchObject({ qty: 7, dispatched: 3, reserved: 0 });
+    expect(await db.get(`orders/${no}`)).toMatchObject({ status: 'completed', paid: 50000 });
+    await recordPayment(admin, no, { amount: 10000, method: 'Cash', ref: '' });
+    await createOrder(admin, { customerId: customer, date: today(), discount: 0, lines: [{ p: 'CREAM', qty: 5, price: 20000 }] });
+    await expect(sale(3, 60000)).rejects.toThrow(/only 2 free/);
+    await expect(sale(1, 20000, as('dispatch'))).rejects.toThrow(/not allowed/);
+    expect(integrityCheck(await db.list('materials'), await db.list('products'), await db.list('journals'), await db.list('orders'))).toEqual([]);
+  });
+  it('numbers batches the way the labels do and expires them on the same calendar day', async () => {
+    expect(batchNumber('WFW', '2026-12-14')).toBe('WFW141226');
+    expect(addMonths('2026-12-18', 24)).toBe('2028-12-18');
+    expect(addMonths('2027-01-31', 1)).toBe('2027-02-28');
+    const no = await make(5);
+    expect((await cream()).lots[no]).toMatchObject({ no: batchNumber('SC', today()), exp: addMonths(today(), 24) });
   });
 });
 

@@ -1,6 +1,6 @@
 import { act, fail, need, pickLots, type Ctx, type Move } from '../engine';
 import type { Formula, FormulaLine, LotUse, Material, Product, Production, ProductionLine, QcResult } from '../types';
-import { addDays, num, today } from '../format';
+import { addMonths, batchNumber, num, today } from '../format';
 import { convert, isCounted, r2, r6 } from '../units';
 
 /** Works out what a run needs, in each material's own stock unit. */
@@ -53,7 +53,7 @@ export async function planProduction(ctx: Ctx, v: { formulaId: string; qty: numb
       productId: f.productId, productName: f.productName, formulaId: f.id, formulaName: f.name, formulaVersion: f.version,
       qty: v.qty, date: v.date, responsible: v.responsible.trim(), notes: v.notes || null, status: 'planned',
       lines: scaleFormula(f, v.qty, (m) => units[m]), overhead: r2((f.overhead * v.qty) / f.batchQty),
-      startedOn: null, finishedOn: null, expiry: null, good: 0, lost: 0, lossReason: null, overrideReason: null, overrideBy: null,
+      batchNo: null, startedOn: null, finishedOn: null, expiry: null, good: 0, lost: 0, lossReason: null, overrideReason: null, overrideBy: null,
       cancelReason: null, costRaw: 0, costPack: 0, costTotal: 0, unitCost: 0, qc: null,
     };
     await t.create(`production/${no}`, data);
@@ -115,7 +115,7 @@ function settle(l: ProductionLine, used: number, m: Material): { moves: Move[]; 
 }
 
 export async function finishProduction(ctx: Ctx, no: string, v: {
-  used: Record<string, number>; wasted: Record<string, number>; good: number; lost: number; lossReason: string; date: string; expiry?: string | null; overhead: number;
+  used: Record<string, number>; wasted: Record<string, number>; good: number; lost: number; lossReason: string; date: string; expiry?: string | null; overhead: number; batchNo?: string;
 }) {
   need(ctx, 'production.edit', 'record production');
   if (!(v.good >= 0) || !Number.isInteger(v.good)) fail('Enter the number of good pieces made.');
@@ -140,13 +140,14 @@ export async function finishProduction(ctx: Ctx, no: string, v: {
     }
     await t.post({ type: 'USAGE', ref: no, reason: 'Actual usage compared with materials issued', date: v.date, moves });
     const p = await t.must<Product>(`products/${b.productId}`, 'Product');
+    const batchNo = (v.batchNo?.trim() || batchNumber(p.batchCode, v.date)).toUpperCase();
     const total = r2(costRaw + costPack + v.overhead);
     t.update(`production/${no}`, {
-      status: 'qc', lines, good: v.good, lost: v.lost, lossReason: v.lossReason.trim() || null, finishedOn: v.date,
-      expiry: v.expiry || (p.shelfDays ? addDays(v.date, p.shelfDays) : null), overhead: v.overhead,
+      status: 'qc', batchNo, lines, good: v.good, lost: v.lost, lossReason: v.lossReason.trim() || null, finishedOn: v.date,
+      expiry: v.expiry || (p.shelfMonths ? addMonths(v.date, p.shelfMonths) : null), overhead: v.overhead,
       costRaw: r2(costRaw), costPack: r2(costPack), costTotal: total, unitCost: v.good ? r2(total / v.good) : 0,
     });
-    return { action: 'record', entity: 'production', ref: no, summary: `Made ${num(v.good)} × ${b.productName}, lost ${num(v.lost)}. Sent to quality check` };
+    return { action: 'record', entity: 'production', ref: no, summary: `Made ${num(v.good)} × ${b.productName}, batch ${batchNo}, lost ${num(v.lost)}. Sent to quality check` };
   });
 }
 
@@ -164,7 +165,7 @@ export async function inspectBatch(ctx: Ctx, no: string, v: Omit<QcResult, 'insp
     if (accepted) {
       await t.post({
         type: 'PRODUCTION', ref: no, reason: 'Passed quality check', date: v.date,
-        moves: [{ k: 'p', id: b.productId, lotId: no, d: accepted, lot: { no, cost: unitCost, exp: b.expiry ?? null, in: b.finishedOn ?? v.date, src: no } }],
+        moves: [{ k: 'p', id: b.productId, lotId: no, d: accepted, lot: { no: b.batchNo || no, cost: unitCost, exp: b.expiry ?? null, in: b.finishedOn ?? v.date, src: no } }],
       });
     }
     t.update(`production/${no}`, { status: v.approved ? 'completed' : 'rejected', unitCost, qc: { ...v, accepted, inspector: ctx.user.name } });

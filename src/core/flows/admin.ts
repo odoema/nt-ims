@@ -41,7 +41,7 @@ export async function loadCatalogue(ctx: Ctx) {
       for (const c of CATALOGUE.slice(i, i + 8)) {
         if (await t.get(`products/${c.code}`)) continue;
         await t.create(`products/${c.code}`, {
-          name: c.name, category: c.category, size: c.size, price: c.price, min: 0, shelfDays: 0, notes: c.notes ?? null, active: true,
+          name: c.name, category: c.category, size: c.size, price: c.price, min: 0, shelfMonths: 24, batchCode: c.batch, notes: c.notes ?? null, active: true,
           qty: 0, reserved: 0, value: 0, lots: {}, produced: 0, dispatched: 0, damaged: 0, _j: null,
         }, 'product');
         n++;

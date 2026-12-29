@@ -98,7 +98,7 @@ export class Act {
       const patch: any = { lots: item.lots, qty: line.bal, value: r2(all.reduce((s, l) => s + l.qty * l.cost, 0)), _j: jid };
       if (line.k === 'p') {
         if (j.type === 'PRODUCTION') patch.produced = r6(item.produced + line.d);
-        if (j.type === 'DISPATCH') patch.dispatched = r6(item.dispatched - line.d);
+        if (j.type === 'DISPATCH' || j.type === 'SALE') patch.dispatched = r6(item.dispatched - line.d);
         if (j.type === 'CUSTOMER_RETURN') {
           patch.dispatched = r6(item.dispatched - line.d - (line.damaged ?? 0));
           patch.damaged = r6(item.damaged + (line.damaged ?? 0));

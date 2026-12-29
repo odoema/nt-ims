@@ -27,7 +27,7 @@ function MaterialForm({ item, kind, onClose }: { item?: Material; kind: 'raw' | 
         <NumField label="Minimum stock" value={v.min} onChange={(min) => up({ min })} hint={`You are alerted at or below this many ${v.unit}.`} />
         {!item && <NumField label={`Price per ${v.unit} (UGX)`} value={v.price} onChange={(price) => up({ price })} />}
         <PickField label="Usual supplier" value={v.supplierId ?? ''} onChange={(supplierId) => up({ supplierId })} options={suppliers.map((s) => [s.id, s.name])} placeholder="None" />
-        <Text label="Storage location" value={v.location} onChange={(location) => up({ location })} placeholder="Store A, shelf 2" />
+        <Text label="Storage location" value={v.location} onChange={(location) => up({ location })} placeholder="Raw Material Storage Area" />
         <Area label="Notes" value={v.notes} onChange={(notes) => up({ notes })} />
         {item && <Check label="In use" hint="Switch off to hide it from new purchases and formulas." value={v.active} onChange={(active) => up({ active })} />}
       </div>

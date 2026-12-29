@@ -46,7 +46,8 @@ export interface Product extends Meta {
   size: string;
   price: number;
   min: number;
-  shelfDays: number;
+  shelfMonths: number;
+  batchCode: string; // letters printed before the date in the batch number, such as WFW
   notes?: string | null;
   active: boolean;
   qty: number;
@@ -91,6 +92,7 @@ export interface Production extends Meta {
   status: ProductionStatus;
   lines: ProductionLine[];
   overhead: number;
+  batchNo?: string | null; // printed on the product, such as WFW141226
   startedOn?: string | null; finishedOn?: string | null; expiry?: string | null;
   good: number; lost: number; lossReason?: string | null;
   overrideReason?: string | null; overrideBy?: string | null;
@@ -140,7 +142,7 @@ export interface Order extends Meta {
   customerId: string; customerName: string; date: string; due?: string | null; destination?: string | null;
   lines: OrderLine[]; subtotal: number; discount: number; total: number;
   paid: number; returnsValue: number; cogs: number;
-  status: OrderStatus; notes?: string | null; cancelReason?: string | null;
+  status: OrderStatus; counter?: boolean; notes?: string | null; cancelReason?: string | null;
 }
 
 export interface Payment extends Meta {
@@ -161,11 +163,12 @@ export interface Dispatch extends Meta {
   parcelRef?: string | null; authorizedBy?: string | null; recipient?: string | null; deliveredOn?: string | null;
   remarks?: string | null; photos: { id: string; kind: string }[];
   /** Copied from the paper dispatch book. Goods had already left, so stock is not touched. */
+  transportCost?: number; counter?: boolean;
   legacy?: boolean; signedBy?: string | null;
 }
 
 export type JournalType =
-  | 'OPENING' | 'RECEIPT' | 'ISSUE' | 'USAGE' | 'PRODUCTION' | 'DISPATCH' | 'CUSTOMER_RETURN'
+  | 'OPENING' | 'RECEIPT' | 'ISSUE' | 'USAGE' | 'PRODUCTION' | 'DISPATCH' | 'SALE' | 'CUSTOMER_RETURN'
   | 'DAMAGE' | 'EXPIRED' | 'WASTAGE' | 'CORRECTION';
 export interface JournalLine {
   k: StockKind; id: string; name: string; unit: string; kind: string;
