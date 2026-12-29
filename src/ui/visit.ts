@@ -39,7 +39,13 @@ async function write(out: boolean) {
   }
 }
 const flush = (out = false) => (job = job.then(() => write(out)));
-const soon = (ms: number) => { clearTimeout(timer); timer = window.setTimeout(() => flush(), ms); };
+/** Writes within this time. A sooner write already planned is kept. */
+let due = Infinity;
+const soon = (ms: number) => {
+  if (Date.now() + ms >= due) return;
+  due = Date.now() + ms; clearTimeout(timer);
+  timer = window.setTimeout(() => { due = Infinity; flush(); }, ms);
+};
 
 /** Closes the visit before signing out, but never holds the person up. */
 export const endVisit = () => Promise.race([flush(true), new Promise((r) => setTimeout(r, 2000))]);
@@ -55,7 +61,7 @@ export function useVisit(label: string) {
     const file = (e: Event) => { files.push({ at: Date.now(), what: String((e as CustomEvent).detail).slice(0, 120) }); soon(800); };
     const did = () => { used = true; soon(8000); };
     addEventListener('nt-did', did); addEventListener('pointerdown', touch); addEventListener('keydown', touch); addEventListener('nt-file', file); document.addEventListener('visibilitychange', show);
-    return () => { clearInterval(beat); clearTimeout(timer); removeEventListener('nt-did', did); removeEventListener('pointerdown', touch); removeEventListener('keydown', touch); removeEventListener('nt-file', file); document.removeEventListener('visibilitychange', show); ctx = null; };
+    return () => { clearInterval(beat); clearTimeout(timer); due = Infinity; removeEventListener('nt-did', did); removeEventListener('pointerdown', touch); removeEventListener('keydown', touch); removeEventListener('nt-file', file); document.removeEventListener('visibilitychange', show); ctx = null; };
   }, [c.user.uid, c.db]);
   useEffect(() => { page = label; if (label) { opened.add(label); soon(12_000); } }, [label]);
 }
