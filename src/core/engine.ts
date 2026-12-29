@@ -108,7 +108,8 @@ export class Act {
       this.update(`${COL[line.k]}/${line.id}`, patch);
     }
     const { user, db } = this.ctx;
-    const entry: Omit<Journal, 'id'> = {
+    const entry: Omit<Journal, 'id' | 'createdAt'> & { createdAt: any } = {
+      createdAt: db.serverTime(), createdBy: user.uid, createdByName: user.name,
       type: j.type, date: j.date ?? today(), ref: j.ref, reason: j.reason, party: j.party ?? null,
       at: db.serverTime(), by: user.uid, byName: user.name, lines,
     };

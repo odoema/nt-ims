@@ -15,7 +15,7 @@ function plain(v: any): any {
 
 export function friendly(e: any): Error {
   if (e instanceof UserError) return e;
-  if (e?.code === 'permission-denied') return new UserError('The database refused this. Your account may not have permission, or the record changed on another device. Refresh and try again.');
+  if (e?.code === 'permission-denied') return new UserError('The database refused this. Your account may not have permission, or the record changed on another device. Refresh and try again.', { cause: e });
   if (e?.code === 'unavailable' || e?.code === 'deadline-exceeded') return new UserError('No connection to the database. Nothing was saved. Check your internet and try again.');
   if (e?.code === 'aborted' || e?.code === 'failed-precondition') return new UserError('Someone else changed this record at the same moment. Nothing was saved. Try again.');
   if (e?.code === 'resource-exhausted') return new UserError('The free daily limit of the database has been reached. It resets overnight.');
