@@ -27,7 +27,7 @@ export async function reportXlsx(title: string, note: string, columns: Column[],
     ...rows.map((r) => r.map((v, i) => cell(v, columns[i]))),
   ];
   if (rows.length && columns.some((c) => c.total)) {
-    data.push(columns.map((c, i) => c.total ? { value: `=SUM(${letter(i)}5:${letter(i)}${last})`, type: 'Formula', format: fmt(c.t), fontWeight: 'bold', topBorderStyle: 'thin' } : i === 0 ? { value: 'Total', fontWeight: 'bold', topBorderStyle: 'thin' } : { value: '', topBorderStyle: 'thin' }));
+    data.push(columns.map((c, i) => c.total ? { value: `SUM(${letter(i)}5:${letter(i)}${last})`, type: 'Formula', format: fmt(c.t), fontWeight: 'bold', topBorderStyle: 'thin' } : i === 0 ? { value: 'Total', fontWeight: 'bold', topBorderStyle: 'thin' } : { value: '', topBorderStyle: 'thin' }));
   }
   return (write as any)(data, { columns: columns.map((c) => ({ width: c.w ?? 15 })), stickyRowsCount: 4, sheet: title.slice(0, 31) }).toBlob();
 }

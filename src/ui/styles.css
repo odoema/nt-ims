@@ -30,7 +30,7 @@ p { margin: 0; } a { color: var(--blue); } button, input, select, textarea { fon
 main { min-width: 0; padding: 0 clamp(16px, 3vw, 40px) 48px; }
 .topbar { display: flex; justify-content: flex-end; align-items: center; gap: 8px; padding: 14px 0 0; min-height: 56px; }
 .topbar .mini { display: none; }
-.banner { background: var(--warn-bg); color: var(--warn); padding: 9px clamp(16px, 3vw, 40px); margin: 0 calc(-1 * clamp(16px, 3vw, 40px)); display: flex; gap: 6px 16px; flex-wrap: wrap; justify-content: space-between; font-size: 0.9375rem; }
+.banner { background: var(--warn-bg); color: var(--warn); padding: 9px clamp(16px, 3vw, 40px); margin: 0 calc(-1 * clamp(16px, 3vw, 40px)) 22px; display: flex; gap: 6px 16px; flex-wrap: wrap; justify-content: space-between; font-size: 0.9375rem; }
 .banner button { background: none; border: 0; text-decoration: underline; cursor: pointer; padding: 0; font-weight: 620; }
 
 .page { max-width: 1240px; }

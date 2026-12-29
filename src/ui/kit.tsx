@@ -56,7 +56,7 @@ export function Table<T extends { id?: string }>({ cols, rows, to, empty, loadin
             </tr>
           ))}
         </tbody>
-        {foot && <tfoot><tr>{foot.map((f, i) => <td key={i} className={cols[i]?.num ? 'num' : ''}>{f}</td>)}</tr></tfoot>}
+        {foot && <tfoot><tr>{cols.map((c, i) => <td key={c.h} className={c.num ? 'num' : ''}>{foot[i]}</td>)}</tr></tfoot>}
       </table>
       {rows.length > shown && <button className="btn quiet wide" onClick={() => setShown(shown + limit)}>Show more ({rows.length - shown} left)</button>}
     </div>

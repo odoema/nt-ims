@@ -22,7 +22,7 @@ export function buildAlerts(d: AlertInput): Alert[] {
     }
   }
   for (const p of d.products.filter((x) => x.active)) {
-    if (p.min > 0 && p.qty - p.reserved <= p.min) out.push({ level: p.qty - p.reserved <= 0 ? 'bad' : 'warn', group: 'Finished stock', title: `${p.name} ${p.size} is running low`, detail: `${num(Math.max(0, p.qty - p.reserved))} free to sell, minimum ${num(p.min)}`, to: `products/${p.id}` });
+    if (p.min > 0 && p.qty - p.reserved <= p.min) out.push({ level: p.qty - p.reserved <= 0 ? 'bad' : 'warn', group: 'Finished stock', title: p.qty - p.reserved <= 0 ? `No ${p.name} left to sell` : `${p.name} ${p.size} is running low`, detail: `${num(Math.max(0, p.qty - p.reserved))} free to sell, minimum ${num(p.min)}`, to: `products/${p.id}` });
     for (const l of Object.values(p.lots)) if (l.qty > 0 && l.exp && l.exp <= soon) {
       const gone = l.exp < now;
       out.push({ level: gone ? 'bad' : 'warn', group: 'Expiry', title: gone ? `${p.name} has expired` : `${p.name} expires in ${daysBetween(now, l.exp)} days`, detail: `Batch ${l.no}, ${num(l.qty)} pieces, ${date(l.exp)}`, to: `products/${p.id}` });
@@ -38,7 +38,7 @@ export function buildAlerts(d: AlertInput): Alert[] {
   for (const a of d.adjustments) if (a.status === 'pending') out.push({ level: 'warn', group: 'Approvals', title: 'Stock adjustment needs approval', detail: `${a.id} by ${a.createdByName}: ${a.reason}`, to: `ledger/${a.id}` });
   for (const p of d.purchases) {
     if (p.status === 'draft') out.push({ level: 'warn', group: 'Approvals', title: `Purchase from ${p.supplierName} needs approval`, detail: `${p.id}, ${ugx(p.total)}`, to: `purchases/${p.id}` });
-    if (['approved', 'part_received'].includes(p.status) && p.expected && p.expected < now) out.push({ level: 'warn', group: 'Purchases', title: `${p.supplierName} delivery is late`, detail: `${p.id}, expected ${date(p.expected)}`, to: `purchases/${p.id}` });
+    if (['approved', 'part_received'].includes(p.status) && p.expected && p.expected < now && p.lines.some((l) => l.qty - l.received - l.testing - l.rejected > 0)) out.push({ level: 'warn', group: 'Purchases', title: `${p.supplierName} delivery is late`, detail: `${p.id}, expected ${date(p.expected)}`, to: `purchases/${p.id}` });
   }
   for (const o of d.orders) {
     if (['pending', 'part_dispatched'].includes(o.status)) out.push({ level: o.due && o.due < now ? 'warn' : 'info', group: 'Orders', title: `Order for ${o.customerName} is waiting`, detail: `${o.id}${o.due ? `, due ${date(o.due)}` : ''}`, to: `orders/${o.id}` });

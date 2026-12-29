@@ -1,0 +1,56 @@
+# User guide
+
+## Before the first day
+
+1. **Settings:** enter company details and how customers pay. Load the product list.
+2. **Finished stock:** open each product and set its price, minimum stock and shelf life.
+3. **Raw materials** and **Packaging:** add each item with its unit and minimum.
+4. **Contacts:** add suppliers, customers and outlets.
+5. Count everything on the shelf. Use **Add opening stock** on each item.
+6. **Formulas:** write one for each product.
+7. **People:** add each person with their own email and role.
+
+## Raw materials: from supplier to store
+
+1. **Purchases, New purchase.** Record what you agreed with the supplier.
+2. **Goods arrived.** Enter what came, the lot number and the expiry date. The goods are now held.
+3. **Quality, Record test results.** Enter the results, what was accepted, and the sample you kept and where.
+4. Accepted goods enter stock. Rejected goods go to the losses report.
+
+## Making a batch
+
+1. **Production, Plan a batch.** Choose the formula and the number of pieces.
+2. **Issue materials and start.** Stock goes down, soonest expiry first.
+3. **Finish batch.** Enter good pieces, losses and what was really used.
+4. **Quality.** Record the check and samples. Approve, and the pieces enter finished stock.
+
+## Selling and sending
+
+1. **Orders, New order.** This reserves the stock.
+2. **Prepare dispatch.** Enter the destination, bus or driver.
+3. Another person opens it and chooses **Authorize goods to leave**. Stock goes down.
+4. Add a photo of the transport receipt. Choose **Tell customer on WhatsApp**.
+5. When the goods arrive, choose **Confirm delivery** and add the name and signature.
+
+The **Dispatch book** tab shows the same columns as the paper book. Use **Copy from paper book** for old entries. They do not change stock.
+
+## Who can do what
+
+| Role | Main work |
+| --- | --- |
+| Administrator | Everything, including approvals, prices, formulas and people |
+| Storekeeper | Arrivals, issuing materials, counts, authorizing goods out |
+| Production Manager | Planning and recording batches |
+| Quality Control Officer | Testing materials, checking batches |
+| Sales Officer | Customers, orders, payments |
+| Dispatch Officer | Preparing goods, photos, delivery, returns |
+
+Counts and corrections wait for an administrator's approval, unless the person has that permission.
+
+## If a customer complains
+
+Open **Trace a batch** and enter the batch number, or scan its QR label. You see the materials and suppliers, who made it, the quality result, where the sample is, and every customer who received that batch.
+
+## Put it on an Android phone
+
+Open the site in Chrome, open the menu, and choose **Add to Home screen** or **Install app**.
