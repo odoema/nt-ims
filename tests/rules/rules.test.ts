@@ -1,0 +1,142 @@
+import { readFileSync } from 'node:fs';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { assertFails, assertSucceeds, initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing';
+import { deleteDoc, doc, getDoc, serverTimestamp, setDoc, updateDoc, writeBatch } from 'firebase/firestore';
+import { FirestoreDb } from '../../src/core/db-firestore';
+import type { Ctx } from '../../src/core/engine';
+import { ALL_PERMS, ROLES } from '../../src/core/perms';
+import { today } from '../../src/core/format';
+import { decideAdjustment, saveMaterial, saveProduct, submitAdjustment } from '../../src/core/flows/stock';
+import { approvePurchase, createPurchase, paySupplier, receiveGoods, savePartner, testGoods } from '../../src/core/flows/purchasing';
+import { finishProduction, inspectBatch, planProduction, saveFormula, startProduction } from '../../src/core/flows/production';
+import { attachPhoto, createOrder, deliverDispatch, prepareDispatch, recordPastDispatch, recordPayment, returnDispatch, reversePayment, sendDispatch } from '../../src/core/flows/sales';
+import { invitePerson, loadCatalogue, saveCompany } from '../../src/core/flows/admin';
+import { integrityCheck } from '../../src/core/integrity';
+
+let env: RulesTestEnvironment;
+const fs = (uid: string) => env.authenticatedContext(uid, { email: `${uid}@x.ug`, email_verified: true }).firestore() as any;
+const as = (role: string): Ctx => ({
+  db: new FirestoreDb(fs(role)),
+  user: { uid: role, email: `${role}@x.ug`, name: role, role, perms: role === 'admin' ? ALL_PERMS : ROLES[role].perms, active: true },
+});
+
+beforeAll(async () => {
+  env = await initializeTestEnvironment({ projectId: 'demo-nt-ims', firestore: { rules: readFileSync('firestore.rules', 'utf8') } });
+});
+afterAll(() => env.cleanup());
+beforeEach(async () => {
+  await env.clearFirestore();
+  await env.withSecurityRulesDisabled(async (c) => {
+    for (const r of Object.keys(ROLES)) await setDoc(doc(c.firestore() as any, `users/${r}`), as(r).user);
+  });
+});
+
+const tests = { colour: '', smell: '', appearance: '', purity: '', moisture: '', packaging: '' };
+const qc = { colour: '', aroma: '', appearance: '', texture: '', ph: '', brix: '', weight: '', packaging: '', sampleQty: 1, sampleAt: 'Shelf', sampleUntil: '', date: today(), remarks: '' };
+
+/** The whole business day, each step done by the role that owns it, against the real rules. */
+async function businessDay() {
+  const admin = as('admin'), store = as('storekeeper'), prod = as('production'), q = as('qc'), sales = as('sales'), disp = as('dispatch');
+  await saveCompany(admin, { name: 'NT', address: '', phone: '', email: '', tin: '', payTo: '', expiryDays: 60 });
+  await saveMaterial(store, 'SHEA', true, { name: 'Shea', kind: 'raw', unit: 'kg', category: '', min: 0, price: 0, active: true });
+  await saveProduct(admin, 'CREAM', true, { name: 'Cream', category: '', size: '', price: 20000, min: 0, shelfDays: 90, active: true });
+  const sup = await savePartner(store, 'suppliers', null, { name: 'S', active: true });
+  const cus = await savePartner(sales, 'customers', null, { name: 'C', address: 'Kampala', active: true });
+  const po = await createPurchase(store, { supplierId: sup, date: today(), lines: [{ m: 'SHEA', qty: 20, price: 10000 }] });
+  await approvePurchase(admin, po);
+  const grn = await receiveGoods(store, po, { date: today(), lines: [{ m: 'SHEA', arrived: 20 }] });
+  await testGoods(q, grn, { date: today(), results: [{ m: 'SHEA', accepted: 19, sample: 0.1, sampleAt: 'Shelf', sampleUntil: null, tests, remarks: 'Wet' }] });
+  await paySupplier(admin, po, { amount: 50000, method: 'Cash', ref: '' });
+  const f = await saveFormula(admin, null, { productId: 'CREAM', name: '', batchQty: 10, overhead: 0, change: '', active: true, lines: [{ m: 'SHEA', name: 'Shea', kind: 'raw', qty: 2.5, unit: 'kg' }] });
+  await saveFormula(admin, f, { productId: 'CREAM', name: '', batchQty: 10, overhead: 0, change: 'less', active: true, lines: [{ m: 'SHEA', name: 'Shea', kind: 'raw', qty: 2.4, unit: 'kg' }] });
+  const bn = await planProduction(prod, { formulaId: f, qty: 40, date: today(), responsible: 'Op' });
+  await startProduction(store, bn);
+  await finishProduction(prod, bn, { used: { SHEA: 9.7 }, wasted: { SHEA: 0.1 }, good: 40, lost: 0, lossReason: 'x', date: today(), overhead: 0 });
+  await inspectBatch(q, bn, { ...qc, approved: true, accepted: 39 });
+  const { no: so } = await createOrder(sales, { customerId: cus, date: today(), discount: 0, lines: [{ p: 'CREAM', qty: 12, price: 20000 }] });
+  const pay = await recordPayment(sales, so, { amount: 100000, method: 'Cash', ref: '' });
+  await reversePayment(sales, pay, 'wrong');
+  await recordPayment(sales, so, { amount: 90000, method: 'Cash', ref: '' });
+  const dn = await prepareDispatch(disp, so, { destination: 'Kampala', method: 'Bus', lines: [{ p: 'CREAM', qty: 12 }] });
+  await sendDispatch(store, dn);
+  await attachPhoto(disp, dn, 'Receipt', 'data:image/jpeg;base64,AAAA');
+  await deliverDispatch(disp, dn, { recipient: 'S', date: today(), delivered: {}, remarks: '' });
+  await returnDispatch(disp, dn, { good: { CREAM: 1 }, damaged: { CREAM: 1 }, reason: 'dent', date: today() });
+  await recordPastDispatch(disp, { date: '2026-12-22', customerId: cus, destination: 'Town', method: '', signedBy: '', remarks: '', lines: [{ p: 'CREAM', qty: 6 }] });
+  const mat = await admin.db.get('materials/SHEA');
+  const [lotId, lot] = Object.entries<any>(mat.lots)[0];
+  const { no: adj } = await submitAdjustment(store, { type: 'DAMAGE', reason: 'spilt', lines: [{ k: 'm', id: 'SHEA', name: 'Shea', unit: 'kg', lotId, lotNo: lot.no, d: -0.3 }] });
+  await decideAdjustment(admin, adj, true, '');
+  await invitePerson(admin, { email: 'new@x.ug', name: 'New', role: 'sales', perms: ROLES.sales.perms });
+  return { po, grn, bn, so, dn, adj };
+}
+
+describe('the rules allow the real work', () => {
+  it('runs a full day from supplier to customer, each role doing its own part', async () => {
+    const r = await businessDay();
+    const { db } = as('admin');
+    expect((await db.get('materials/SHEA')).qty).toBe(8.9);
+    expect(await db.get('products/CREAM')).toMatchObject({ qty: 28, reserved: 0, damaged: 1 });
+    expect((await db.get(`orders/${r.so}`)).paid).toBe(90000);
+    expect(integrityCheck(await db.list('materials'), await db.list('products'), await db.list('journals'), await db.list('orders'))).toEqual([]);
+  });
+  it('loads the product list', async () => { expect(await loadCatalogue(as('admin'))).toBeGreaterThan(30); });
+  it('gives an invited, verified person exactly the invited access', async () => {
+    await invitePerson(as('admin'), { email: 'new@x.ug', name: 'New', role: 'sales', perms: ROLES.sales.perms });
+    const mine = { uid: 'new', email: 'new@x.ug', name: 'New', role: 'sales', perms: ROLES.sales.perms, active: true, createdAt: serverTimestamp() };
+    await assertFails(setDoc(doc(fs('new'), 'users/new'), { ...mine, role: 'admin', perms: ALL_PERMS }));
+    const unverified = env.authenticatedContext('new', { email: 'new@x.ug', email_verified: false }).firestore() as any;
+    await assertFails(setDoc(doc(unverified, 'users/new'), mine));
+    await assertSucceeds(setDoc(doc(fs('new'), 'users/new'), mine));
+    await assertFails(setDoc(doc(fs('stranger'), 'users/stranger'), { ...mine, uid: 'stranger', email: 'stranger@x.ug' }));
+  });
+});
+
+describe('the rules stop cheating', () => {
+  const stamp = (uid: string, a: string) => ({ updatedAt: serverTimestamp(), updatedBy: uid, updatedByName: uid, _a: a });
+  const audit = (uid: string) => ({ at: serverTimestamp(), uid, name: uid, action: 'x', entity: 'x', ref: 'x', summary: 'x' });
+
+  it('refuses a stock change without a matching ledger entry, even from an administrator', async () => {
+    await businessDay();
+    const d = fs('admin');
+    await assertFails(updateDoc(doc(d, 'materials/SHEA'), { qty: 999 }));
+    const b = writeBatch(d);
+    b.set(doc(d, 'audit/a1'), audit('admin'));
+    b.update(doc(d, 'materials/SHEA'), { qty: 999, ...stamp('admin', 'a1') });
+    await assertFails(b.commit());
+    const b2 = writeBatch(d);
+    b2.set(doc(d, 'audit/a2'), audit('admin'));
+    b2.set(doc(d, 'journals/FAKE'), { type: 'CORRECTION', reason: 'x', ref: 'x', at: serverTimestamp(), by: 'admin', byName: 'admin', date: today(), createdAt: serverTimestamp(), createdBy: 'admin',
+      lines: { 'm:SHEA': { prev: 1, bal: 999, d: 998 } }, ...stamp('admin', 'a2') });
+    b2.update(doc(d, 'materials/SHEA'), { qty: 999, _j: 'FAKE', ...stamp('admin', 'a2') });
+    await assertFails(b2.commit());
+  });
+  it('refuses any write without an audit entry', async () => {
+    await businessDay();
+    await assertFails(updateDoc(doc(fs('admin'), 'products/CREAM'), { price: 1, ...stamp('admin', 'missing') }));
+  });
+  it('never lets history be edited or deleted', async () => {
+    const r = await businessDay();
+    const d = fs('admin');
+    const j = (await as('admin').db.list('journals'))[0].id, a = (await as('admin').db.list('audit'))[0].id;
+    for (const p of [`journals/${j}`, `audit/${a}`, `production/${r.bn}`, `orders/${r.so}`, 'materials/SHEA', 'users/sales']) await assertFails(deleteDoc(doc(d, p)));
+    await assertFails(updateDoc(doc(d, `journals/${j}`), { reason: 'x' }));
+    await assertFails(updateDoc(doc(d, `audit/${a}`), { summary: 'x' }));
+  });
+  it('keeps each role inside its own work', async () => {
+    const r = await businessDay();
+    const roleless = { ...as('sales'), user: { ...as('sales').user, perms: ALL_PERMS } }; // a tampered browser
+    await expect(decideAdjustment(roleless, r.adj, true, '')).rejects.toThrow();
+    await expect(submitAdjustment(roleless, { type: 'CORRECTION', reason: 'x', lines: [{ k: 'p', id: 'CREAM', name: 'C', unit: 'pcs', lotId: r.bn, lotNo: r.bn, d: -5 }] })).rejects.toThrow(/refused/);
+    await expect(createOrder(roleless, { customerId: 'CUS-' + today().slice(0, 4) + '-0001', date: today(), discount: 5000, lines: [{ p: 'CREAM', qty: 1, price: 20000 }] })).rejects.toThrow(/refused/);
+    await assertFails(getDoc(doc(fs('sales'), 'formulas/x')));
+    await assertFails(getDoc(doc(fs('dispatch'), 'materials/SHEA')));
+    await assertFails(updateDoc(doc(fs('sales'), 'users/sales'), { perms: ALL_PERMS }));
+    await assertFails(getDoc(doc(env.unauthenticatedContext().firestore() as any, 'products/CREAM')));
+  });
+  it('locks out a person the moment access is removed', async () => {
+    await businessDay();
+    await env.withSecurityRulesDisabled((c) => updateDoc(doc(c.firestore() as any, 'users/sales'), { active: false }));
+    await assertFails(getDoc(doc(fs('sales'), 'products/CREAM')));
+  });
+});

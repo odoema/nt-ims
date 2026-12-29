@@ -1,0 +1,215 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { MemoryDb } from '../../src/core/db-memory';
+import type { Ctx } from '../../src/core/engine';
+import type { AppUser } from '../../src/core/types';
+import { ALL_PERMS, ROLES } from '../../src/core/perms';
+import { addDays, today } from '../../src/core/format';
+import { convert } from '../../src/core/units';
+import { decideAdjustment, saveMaterial, saveProduct, submitAdjustment } from '../../src/core/flows/stock';
+import { approvePurchase, createPurchase, receiveGoods, savePartner, testGoods } from '../../src/core/flows/purchasing';
+import { cancelProduction, finishProduction, inspectBatch, planProduction, saveFormula, scaleFormula, startProduction } from '../../src/core/flows/production';
+import { cancelOrder, createOrder, prepareDispatch, recordPastDispatch, recordPayment, returnDispatch, reversePayment, sendDispatch, deliverDispatch } from '../../src/core/flows/sales';
+import { integrityCheck } from '../../src/core/integrity';
+import { buildDemo } from '../../src/demo/seed';
+
+const person = (role: string, uid = role): AppUser => ({ uid, email: `${uid}@x.ug`, name: uid, role, perms: role === 'admin' ? ALL_PERMS : ROLES[role].perms, active: true });
+let db: MemoryDb, admin: Ctx;
+const as = (role: string): Ctx => ({ db, user: person(role) });
+const tests = { colour: '', smell: '', appearance: '', purity: '', moisture: '', packaging: '' };
+const qc = { colour: '', aroma: '', appearance: '', texture: '', ph: '', brix: '', weight: '', packaging: '', sampleQty: 0, sampleAt: '', sampleUntil: '', date: today() };
+let customer: string, supplier: string, formula: string;
+
+beforeEach(async () => {
+  db = new MemoryDb(); admin = as('admin');
+  supplier = await savePartner(admin, 'suppliers', null, { name: 'Sup', active: true });
+  customer = await savePartner(admin, 'customers', null, { name: 'Cus', address: 'Kampala', active: true });
+  const mat = { category: '', min: 0, price: 0, active: true };
+  await saveMaterial(admin, 'shea', true, { ...mat, name: 'Shea', kind: 'raw', unit: 'kg' });
+  await saveMaterial(admin, 'JAR', true, { ...mat, name: 'Jar', kind: 'pack', unit: 'pcs' });
+  await saveProduct(admin, 'CREAM', true, { name: 'Cream', category: '', size: '250 g', price: 20000, min: 0, shelfDays: 365, active: true });
+  await submitAdjustment(admin, { type: 'OPENING', reason: 'count', lines: [
+    { k: 'm', id: 'SHEA', name: 'Shea', unit: 'kg', lotId: null, lotNo: 'A', d: 10, cost: 10000, exp: addDays(today(), 100) },
+    { k: 'm', id: 'JAR', name: 'Jar', unit: 'pcs', lotId: null, lotNo: 'J', d: 100, cost: 1000 }] });
+  await submitAdjustment(admin, { type: 'OPENING', reason: 'count', lines: [
+    { k: 'm', id: 'SHEA', name: 'Shea', unit: 'kg', lotId: null, lotNo: 'B', d: 10, cost: 12000, exp: addDays(today(), 50) }] });
+  formula = await saveFormula(admin, null, { productId: 'CREAM', name: '', batchQty: 5, overhead: 5000, change: '', active: true, lines: [
+    { m: 'SHEA', name: 'Shea', kind: 'raw', qty: 1250, unit: 'g' }, { m: 'JAR', name: 'Jar', kind: 'pack', qty: 5, unit: 'pcs' }] });
+});
+const mat = (id: string) => db.get(`materials/${id}`);
+const cream = () => db.get('products/CREAM');
+async function make(qty: number) {
+  const no = await planProduction(admin, { formulaId: formula, qty, date: today(), responsible: 'Op' });
+  await startProduction(admin, no);
+  await finishProduction(admin, no, { used: {}, wasted: {}, good: qty, lost: 0, lossReason: '', date: today(), overhead: 0 });
+  await inspectBatch(admin, no, { ...qc, approved: true, accepted: qty, remarks: '' });
+  return no;
+}
+
+describe('units and formula scaling', () => {
+  it('converts within a family and refuses across families', () => {
+    expect(convert(1250, 'g', 'kg')).toBe(1.25);
+    expect(() => convert(1, 'kg', 'L')).toThrow(/Cannot convert/);
+  });
+  it('scales a 5-piece formula to 100 pieces and rounds counted items up', () => {
+    const f = { batchQty: 5, lines: [{ m: 'S', name: 'S', kind: 'raw' as const, qty: 1250, unit: 'g' }, { m: 'C', name: 'Carton', kind: 'pack' as const, qty: 1, unit: 'pcs' }] };
+    const [s, c] = scaleFormula(f, 102, (m) => (m === 'S' ? 'kg' : 'pcs'));
+    expect(s.need).toBe(25.5);
+    expect(c.need).toBe(21);
+  });
+});
+
+describe('receiving raw materials', () => {
+  it('holds goods until tested, keeps the sample apart, and records rejects', async () => {
+    const po = await createPurchase(as('storekeeper'), { supplierId: supplier, date: today(), lines: [{ m: 'SHEA', qty: 50, price: 14000 }] });
+    await expect(receiveGoods(admin, po, { date: today(), lines: [{ m: 'SHEA', arrived: 50 }] })).rejects.toThrow(/approved/);
+    await approvePurchase(admin, po);
+    const grn = await receiveGoods(as('storekeeper'), po, { date: today(), lines: [{ m: 'SHEA', arrived: 50 }] });
+    expect((await mat('SHEA')).qty).toBe(20);
+    await expect(receiveGoods(admin, po, { date: today(), lines: [{ m: 'SHEA', arrived: 1 }] })).rejects.toThrow(/still on order/);
+    await expect(testGoods(as('storekeeper'), grn, { date: today(), results: [] })).rejects.toThrow(/not allowed/);
+    const r = { m: 'SHEA', accepted: 46, sample: 0.5, sampleAt: 'Shelf', sampleUntil: null, tests, remarks: '' };
+    await expect(testGoods(as('qc'), grn, { date: today(), results: [r] })).rejects.toThrow(/why 4 kg/);
+    await testGoods(as('qc'), grn, { date: today(), results: [{ ...r, remarks: 'Water' }] });
+    expect((await mat('SHEA')).qty).toBe(65.5);
+    expect((await mat('SHEA')).price).toBe(14000);
+    expect(await db.get(`purchases/${po}`)).toMatchObject({ status: 'part_received', receivedValue: 644000 });
+    expect(await db.get(`intakes/${grn}`)).toMatchObject({ status: 'part_passed' });
+  });
+});
+
+describe('production', () => {
+  it('issues soonest expiry first, settles actual usage, and costs the batch from real lots', async () => {
+    const no = await planProduction(admin, { formulaId: formula, qty: 60, date: today(), responsible: 'Op' });
+    await startProduction(admin, no); // 15 kg: all 10 of lot B (12,000) then 5 of lot A (10,000)
+    let b = await db.get(`production/${no}`);
+    expect(b.lines[0].lots.map((l: any) => [l.no, l.qty])).toEqual([['B', 10], ['A', 5]]);
+    await finishProduction(admin, no, { used: { SHEA: 14 }, wasted: {}, good: 58, lost: 2, lossReason: 'Spill', date: today(), overhead: 60000 });
+    b = await db.get(`production/${no}`);
+    expect((await mat('SHEA')).qty).toBe(6);
+    expect(b).toMatchObject({ status: 'qc', costRaw: 160000, costPack: 60000, costTotal: 280000 });
+    expect((await cream()).qty).toBe(0);
+    await inspectBatch(as('qc'), no, { ...qc, approved: true, accepted: 56, sampleQty: 2, sampleAt: 'Shelf', remarks: '' });
+    expect(await cream()).toMatchObject({ qty: 56, value: 280000, produced: 56 });
+  });
+  it('blocks a run with materials short unless an override is recorded', async () => {
+    const no = await planProduction(admin, { formulaId: formula, qty: 100, date: today(), responsible: 'Op' });
+    await expect(startProduction(admin, no)).rejects.toThrow(/short by 5 kg/);
+    await expect(startProduction(as('production'), no, 'Customer waiting')).rejects.toThrow(/not allowed/);
+    await startProduction(admin, no, 'Customer waiting');
+    expect(await db.get(`production/${no}`)).toMatchObject({ status: 'in_progress', overrideBy: 'admin' });
+    expect((await mat('SHEA')).qty).toBe(0);
+  });
+  it('never puts a rejected batch into stock', async () => {
+    const no = await planProduction(admin, { formulaId: formula, qty: 10, date: today(), responsible: 'Op' });
+    await startProduction(admin, no);
+    await finishProduction(admin, no, { used: {}, wasted: {}, good: 10, lost: 0, lossReason: '', date: today(), overhead: 0 });
+    await inspectBatch(admin, no, { ...qc, approved: false, accepted: 10, remarks: 'Rancid smell' });
+    expect((await cream()).qty).toBe(0);
+    expect((await db.get(`production/${no}`)).status).toBe('rejected');
+  });
+  it('returns materials to their original lots when cancelled', async () => {
+    const before = await mat('SHEA');
+    const no = await planProduction(admin, { formulaId: formula, qty: 60, date: today(), responsible: 'Op' });
+    await startProduction(admin, no);
+    await cancelProduction(admin, no, 'Power cut');
+    const after = await mat('SHEA');
+    expect(after.qty).toBe(before.qty); expect(after.value).toBe(before.value);
+  });
+  it('leaves past batches untouched when the formula changes', async () => {
+    const no = await make(5);
+    await saveFormula(admin, formula, { productId: 'CREAM', name: 'S', batchQty: 5, overhead: 0, change: 'Less shea', active: true, lines: [{ m: 'SHEA', name: 'Shea', kind: 'raw', qty: 1, unit: 'kg' }] });
+    expect(await db.get(`production/${no}`)).toMatchObject({ formulaVersion: 1 });
+    expect((await db.get(`production/${no}`)).lines[0].need).toBe(1.25);
+    expect((await db.list(`formulas/${formula}/versions`)).length).toBe(2);
+  });
+  it('does not issue expired materials', async () => {
+    await saveMaterial(admin, 'OLD', true, { name: 'Old', kind: 'raw', unit: 'kg', category: '', min: 0, price: 0, active: true });
+    await submitAdjustment(admin, { type: 'OPENING', reason: 'x', lines: [{ k: 'm', id: 'OLD', name: 'Old', unit: 'kg', lotId: null, lotNo: 'X', d: 5, cost: 1, exp: addDays(today(), -1) }] });
+    const f = await saveFormula(admin, null, { productId: 'CREAM', name: 'Old', batchQty: 1, overhead: 0, change: '', active: true, lines: [{ m: 'OLD', name: 'Old', kind: 'raw', qty: 1, unit: 'kg' }] });
+    const no = await planProduction(admin, { formulaId: f, qty: 1, date: today(), responsible: 'Op' });
+    await expect(startProduction(admin, no)).rejects.toThrow(/short/);
+  });
+});
+
+describe('orders and dispatch', () => {
+  it('reserves stock so two customers are never promised the same pieces', async () => {
+    await make(20);
+    const a = await createOrder(admin, { customerId: customer, date: today(), discount: 0, lines: [{ p: 'CREAM', qty: 15, price: 20000 }] });
+    const b = await createOrder(admin, { customerId: customer, date: today(), discount: 0, lines: [{ p: 'CREAM', qty: 10, price: 20000 }] });
+    expect(a.short).toEqual([]); expect(b.short).toEqual([{ name: 'Cream', missing: 5 }]);
+    const dn = await prepareDispatch(admin, b.no, { destination: 'K', method: 'Bus', lines: [{ p: 'CREAM', qty: 10 }] });
+    await expect(sendDispatch(admin, dn)).rejects.toThrow(/only 5 can be sent/);
+    await cancelOrder(admin, a.no, 'Changed mind');
+    await sendDispatch(admin, dn);
+    expect(await cream()).toMatchObject({ qty: 10, reserved: 0, dispatched: 10 });
+    expect((await db.get(`orders/${b.no}`)).status).toBe('completed');
+  });
+  it('separates preparing goods from authorizing them to leave', async () => {
+    await make(5);
+    const { no } = await createOrder(as('sales'), { customerId: customer, date: today(), discount: 0, lines: [{ p: 'CREAM', qty: 5, price: 20000 }] });
+    const dn = await prepareDispatch(as('dispatch'), no, { destination: 'K', method: 'Bus', lines: [{ p: 'CREAM', qty: 5 }] });
+    await expect(sendDispatch(as('dispatch'), dn)).rejects.toThrow(/not allowed/);
+    await sendDispatch(as('storekeeper'), dn);
+    await expect(prepareDispatch(admin, no, { destination: 'K', method: 'Bus', lines: [{ p: 'CREAM', qty: 1 }] })).rejects.toThrow(/closed/);
+  });
+  it('handles returns: good pieces go back, damaged pieces do not, the customer is credited', async () => {
+    const batch = await make(10);
+    const { no } = await createOrder(admin, { customerId: customer, date: today(), discount: 20000, lines: [{ p: 'CREAM', qty: 10, price: 20000 }] });
+    const dn = await prepareDispatch(admin, no, { destination: 'K', method: 'Bus', lines: [{ p: 'CREAM', qty: 10 }] });
+    await sendDispatch(admin, dn);
+    await deliverDispatch(admin, dn, { recipient: 'S', date: today(), delivered: { CREAM: 9 }, remarks: 'One broken' });
+    await returnDispatch(admin, dn, { good: { CREAM: 2 }, damaged: { CREAM: 1 }, reason: 'Unsold', date: today() });
+    const p = await cream();
+    expect(p).toMatchObject({ qty: 2, damaged: 1, dispatched: 7 }); expect(p.lots[batch].qty).toBe(2);
+    expect((await db.get(`orders/${no}`)).returnsValue).toBe(54000);
+    await expect(returnDispatch(admin, dn, { good: { CREAM: 8 }, damaged: {}, reason: 'x', date: today() })).rejects.toThrow(/more is being returned/);
+  });
+  it('controls discounts and payments', async () => {
+    await expect(createOrder(as('sales'), { customerId: customer, date: today(), discount: 0, lines: [{ p: 'CREAM', qty: 1, price: 100 }] })).rejects.toThrow(/cannot give discounts/);
+    const { no } = await createOrder(admin, { customerId: customer, date: today(), discount: 0, lines: [{ p: 'CREAM', qty: 1, price: 20000 }] });
+    const pay = await recordPayment(as('sales'), no, { amount: 15000, method: 'Cash', ref: '' });
+    await expect(recordPayment(admin, no, { amount: 6000, method: 'Cash', ref: '' })).rejects.toThrow(/only owes/);
+    await reversePayment(admin, pay, 'Wrong customer');
+    await expect(reversePayment(admin, pay, 'Again')).rejects.toThrow(/already reversed/);
+    expect((await db.get(`orders/${no}`)).paid).toBe(0);
+  });
+  it('copies old dispatch-book entries without touching stock', async () => {
+    await make(5);
+    await recordPastDispatch(admin, { date: '2026-12-22', customerId: customer, destination: 'Town', method: '', signedBy: '', remarks: '', lines: [{ p: 'CREAM', qty: 6 }] });
+    expect((await cream()).qty).toBe(5);
+  });
+});
+
+describe('controls', () => {
+  it('requires a reason, and holds adjustments until someone with authority approves', async () => {
+    const line = { k: 'm' as const, id: 'JAR', name: 'Jar', unit: 'pcs', lotId: 'ADJ-' + today().slice(0, 4) + '-0001-2', lotNo: 'J', d: -3 };
+    await expect(submitAdjustment(admin, { type: 'DAMAGE', reason: ' ', lines: [line] })).rejects.toThrow(/reason/i);
+    const { no, posted } = await submitAdjustment(as('storekeeper'), { type: 'DAMAGE', reason: 'Broken', lines: [line] });
+    expect(posted).toBe(false); expect((await mat('JAR')).qty).toBe(100);
+    await expect(decideAdjustment(as('storekeeper'), no, true, '')).rejects.toThrow(/not allowed/);
+    await decideAdjustment(admin, no, true, '');
+    expect((await mat('JAR')).qty).toBe(97);
+    await expect(submitAdjustment(admin, { type: 'DAMAGE', reason: 'x', lines: [{ ...line, d: -500 }] })).rejects.toThrow(/Only 97/);
+  });
+  it('writes one audit entry per action and saves nothing when an action fails', async () => {
+    const before = (await db.list('audit')).length;
+    await expect(createOrder(admin, { customerId: customer, date: today(), discount: 999999, lines: [{ p: 'CREAM', qty: 1, price: 20000 }] })).rejects.toThrow();
+    expect((await db.list('audit')).length).toBe(before);
+    await createOrder(admin, { customerId: customer, date: today(), discount: 0, lines: [{ p: 'CREAM', qty: 1, price: 20000 }] });
+    expect((await db.list('audit')).length).toBe(before + 1);
+  });
+  it('refuses duplicate codes', async () => {
+    await expect(saveMaterial(admin, 'Shea', true, { name: 'x', kind: 'raw', unit: 'kg', category: '', min: 0, price: 0, active: true })).rejects.toThrow(/already used/);
+  });
+  it('survives simultaneous orders for the last pieces', async () => {
+    await make(10);
+    const r = await Promise.all([1, 2, 3].map(() => createOrder(admin, { customerId: customer, date: today(), discount: 0, lines: [{ p: 'CREAM', qty: 6, price: 20000 }] })));
+    expect(r.map((x) => x.short[0]?.missing ?? 0)).toEqual([0, 2, 6]);
+    expect((await cream()).reserved).toBe(10);
+  });
+  it('sample data runs through the real workflows and the ledger reconciles', async () => {
+    const demo = await buildDemo();
+    const issues = integrityCheck(await demo.list('materials'), await demo.list('products'), await demo.list('journals'), await demo.list('orders'));
+    expect(issues).toEqual([]);
+  });
+});

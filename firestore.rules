@@ -1,0 +1,208 @@
+rules_version = '2';
+
+// NT-IMS security rules. The browser is never trusted:
+//  1. Every write must carry a fresh audit entry by the same person in the same transaction.
+//  2. A stock quantity can only change together with a new ledger entry whose balances match exactly.
+//  3. Ledger, audit, payments and formula versions can be added but never edited. Nothing can be deleted.
+service cloud.firestore {
+  match /databases/{db}/documents {
+
+    function me() { return get(/databases/$(db)/documents/users/$(request.auth.uid)).data; }
+    function active() { return request.auth != null && me().active == true; }
+    function can(p) { return request.auth != null && me().active == true && p in me().perms; }
+    function next() { return request.resource.data; }
+
+    function stamped() {
+      let a = getAfter(/databases/$(db)/documents/audit/$(next()._a)).data;
+      return a.at == request.time && a.uid == request.auth.uid
+        && next().updatedAt == request.time && next().updatedBy == request.auth.uid;
+    }
+    function fresh() {
+      return stamped() && next().createdAt == request.time && next().createdBy == request.auth.uid;
+    }
+    // Only these fields (plus the stamp) may differ from what is stored.
+    function only(keys) {
+      return next().diff(resource.data).affectedKeys()
+        .hasOnly(keys.concat(['updatedAt', 'updatedBy', 'updatedByName', '_a']));
+    }
+    function changed(key) { return next().diff(resource.data).affectedKeys().hasAny([key]); }
+
+    // The new balance must be the one written in a ledger entry created in this same transaction.
+    function posted(kind, id) {
+      let j = getAfter(/databases/$(db)/documents/journals/$(next()._j)).data;
+      let line = j.lines[kind + ':' + id];
+      return next()._j != resource.data._j && j.at == request.time && j.by == request.auth.uid
+        && line.prev == resource.data.qty && line.bal == next().qty && next().qty >= 0;
+    }
+
+    match /users/{uid} {
+      allow read: if request.auth != null && (request.auth.uid == uid || can('users.manage'));
+      // First sign-in: a verified email that was invited receives exactly the access in the invitation.
+      allow create: if request.auth != null && request.auth.uid == uid
+        && request.auth.token.email_verified == true
+        && next().keys().hasOnly(['uid', 'email', 'name', 'role', 'perms', 'active', 'createdAt'])
+        && next().uid == uid && next().email == request.auth.token.email.lower() && next().active == true
+        && next().role == get(/databases/$(db)/documents/invites/$(request.auth.token.email.lower())).data.role
+        && next().perms == get(/databases/$(db)/documents/invites/$(request.auth.token.email.lower())).data.perms;
+      allow update: if can('users.manage') && stamped() && only(['name', 'role', 'perms', 'active']);
+    }
+    match /invites/{email} {
+      allow get: if request.auth != null && request.auth.token.email.lower() == email;
+      allow read: if can('users.manage');
+      allow create: if can('users.manage') && fresh() && next().email == email;
+      allow update: if can('users.manage') && stamped() && next().email == email;
+    }
+    match /settings/{id} {
+      allow read: if active();
+      allow create: if can('settings.edit') && fresh();
+      allow update: if can('settings.edit') && stamped();
+    }
+    match /counters/{id} {
+      allow read: if active();
+      allow create: if active() && stamped() && next().n >= 1;
+      allow update: if active() && stamped() && next().n > resource.data.n;
+    }
+
+    match /audit/{id} {
+      allow read: if can('audit.view');
+      allow create: if active() && next().uid == request.auth.uid && next().at == request.time && next().name == me().name
+        && next().keys().hasOnly(['at', 'uid', 'name', 'action', 'entity', 'ref', 'summary']);
+    }
+    match /journals/{id} {
+      function permFor(t) {
+        return t == 'RECEIPT' ? 'materials.test'
+          : t == 'ISSUE' ? 'stock.issue'
+          : t == 'USAGE' ? 'production.edit'
+          : t == 'PRODUCTION' ? 'qc.approve'
+          : t == 'DISPATCH' ? 'dispatch.approve'
+          : t == 'CUSTOMER_RETURN' ? 'dispatch.edit'
+          : 'stock.approve';
+      }
+      allow read: if can('ledger.view') || can('reports.view');
+      allow create: if can(permFor(next().type)) && fresh() && next().at == request.time && next().by == request.auth.uid
+        && next().type in ['OPENING', 'RECEIPT', 'ISSUE', 'USAGE', 'PRODUCTION', 'DISPATCH', 'CUSTOMER_RETURN', 'DAMAGE', 'EXPIRED', 'WASTAGE', 'CORRECTION']
+        && next().reason.size() > 0 && next().ref.size() > 0 && next().lines.size() > 0;
+    }
+
+    match /materials/{id} {
+      allow read: if can('materials.view');
+      allow create: if can('materials.edit') && fresh() && next().qty == 0 && next().value == 0 && next().lots.size() == 0;
+      allow update: if stamped() && (
+        (can('materials.edit') && only(['name', 'kind', 'category', 'min', 'supplierId', 'location', 'notes', 'active']))
+        || (active() && only(['lots', 'qty', 'value', 'price', '_j']) && posted('m', id)));
+    }
+    match /products/{id} {
+      allow read: if can('products.view');
+      allow create: if can('products.edit') && fresh() && next().qty == 0 && next().value == 0 && next().reserved == 0 && next().lots.size() == 0
+        && (next().price == 0 || can('products.price'));
+      allow update: if stamped() && (
+        (can('products.edit') && only(['name', 'category', 'size', 'min', 'shelfDays', 'notes', 'active', 'price'])
+          && (!changed('price') || can('products.price')))
+        || ((can('orders.edit') || can('dispatch.approve')) && only(['reserved']) && next().reserved >= 0)
+        || (active() && only(['lots', 'qty', 'value', '_j', 'produced', 'dispatched', 'damaged', 'reserved'])
+          && next().reserved >= 0 && posted('p', id)
+          && (!changed('reserved') || can('dispatch.approve'))));
+    }
+    match /adjustments/{id} {
+      allow read: if can('stock.adjust') || can('stock.approve') || can('ledger.view');
+      allow create: if can('stock.adjust') && fresh() && next().reason.size() > 0
+        && (next().status == 'pending' || (next().status == 'approved' && can('stock.approve')));
+      allow update: if can('stock.approve') && stamped() && resource.data.status == 'pending'
+        && next().status in ['approved', 'rejected'] && only(['status', 'decidedBy', 'decisionNote']);
+    }
+
+    match /suppliers/{id} {
+      allow read: if can('suppliers.view');
+      allow create: if can('suppliers.edit') && fresh();
+      allow update: if can('suppliers.edit') && stamped();
+    }
+    match /customers/{id} {
+      allow read: if can('customers.view');
+      allow create: if can('customers.edit') && fresh();
+      allow update: if can('customers.edit') && stamped();
+    }
+    match /purchases/{id} {
+      allow read: if can('purchases.view');
+      allow create: if can('purchases.edit') && fresh() && next().paid == 0 && next().receivedValue == 0
+        && (next().status == 'draft' || (next().status == 'approved' && can('purchases.approve')));
+      allow update: if stamped() && (
+        (can('purchases.approve') && only(['status', 'approvedBy', 'notes'])
+          && resource.data.status in ['draft', 'approved'] && next().status in ['approved', 'cancelled'])
+        || (can('stock.receive') && only(['lines', 'invoiceNo']) && resource.data.status in ['approved', 'part_received'])
+        || (can('materials.test') && only(['lines', 'status', 'receivedValue'])
+          && resource.data.status in ['approved', 'part_received'] && next().status in ['approved', 'part_received', 'received'])
+        || (can('purchases.pay') && only(['paid', 'payments']) && next().paid > resource.data.paid && next().paid <= next().total));
+    }
+    match /intakes/{id} {
+      allow read: if can('purchases.view') || can('materials.test');
+      allow create: if can('stock.receive') && fresh() && next().status == 'testing';
+      allow update: if can('materials.test') && stamped() && resource.data.status == 'testing'
+        && next().status in ['passed', 'part_passed', 'failed'] && only(['lines', 'status', 'testedBy', 'testedOn']);
+    }
+
+    match /formulas/{id} {
+      allow read: if can('formulas.view');
+      allow create: if can('formulas.edit') && fresh() && next().version == 1
+        && existsAfter(/databases/$(db)/documents/formulas/$(id)/versions/1);
+      allow update: if can('formulas.edit') && stamped() && next().version == resource.data.version + 1
+        && existsAfter(/databases/$(db)/documents/formulas/$(id)/versions/$(string(next().version)));
+      match /versions/{v} {
+        allow read: if can('formulas.view');
+        allow create: if can('formulas.edit') && fresh() && string(next().version) == v;
+      }
+    }
+    match /production/{id} {
+      allow read: if can('production.view');
+      allow create: if can('production.edit') && fresh() && next().status == 'planned';
+      allow update: if stamped() && (
+        (can('stock.issue') && resource.data.status == 'planned' && next().status == 'in_progress'
+          && only(['status', 'lines', 'startedOn', 'overrideReason', 'overrideBy'])
+          && (next().overrideReason == null || can('production.override')))
+        || (can('production.edit') && resource.data.status == 'in_progress' && next().status == 'qc'
+          && only(['status', 'lines', 'good', 'lost', 'lossReason', 'finishedOn', 'expiry', 'overhead', 'costRaw', 'costPack', 'costTotal', 'unitCost']))
+        || (can('production.edit') && resource.data.status in ['planned', 'in_progress'] && next().status == 'cancelled'
+          && only(['status', 'cancelReason']))
+        || (can('qc.approve') && resource.data.status == 'qc' && next().status in ['completed', 'rejected']
+          && only(['status', 'unitCost', 'qc'])));
+    }
+
+    match /orders/{id} {
+      function paymentMatches() {
+        let p = getAfter(/databases/$(db)/documents/payments/$(next()._p)).data;
+        return next()._p != resource.data._p && p.createdAt == request.time && p.orderId == id
+          && p.amount == next().paid - resource.data.paid;
+      }
+      allow read: if can('orders.view');
+      allow create: if can('orders.edit') && fresh() && next().status == 'pending' && next().paid == 0 && next().cogs == 0
+        && next().returnsValue == 0 && next().discount >= 0 && next().total == next().subtotal - next().discount
+        && (next().discount == 0 || can('orders.discount'));
+      allow update: if stamped() && (
+        (can('orders.edit') && only(['lines', 'status', 'cancelReason'])
+          && (next().status == resource.data.status || (resource.data.status == 'pending' && next().status == 'cancelled' && resource.data.paid == 0)))
+        || (can('payments.record') && only(['paid', '_p']) && next().paid >= 0 && next().paid <= next().total && paymentMatches())
+        || (can('dispatch.edit') && only(['lines', 'returnsValue', 'cogs']))
+        || (can('dispatch.approve') && only(['lines', 'cogs', 'status']) && next().status in ['part_dispatched', 'completed']));
+    }
+    match /payments/{id} {
+      allow read: if can('orders.view') || can('payments.record');
+      allow create: if can('payments.record') && fresh() && (
+        (next().reversalOf == null && next().amount > 0)
+        || (id == next().reversalOf + '-R' && next().reason.size() > 0
+          && next().amount == -get(/databases/$(db)/documents/payments/$(next().reversalOf)).data.amount));
+    }
+    match /dispatches/{id} {
+      allow read: if can('dispatch.view');
+      allow create: if can('dispatch.edit') && fresh()
+        && ((next().status == 'pending' && next().legacy == false) || (next().status == 'dispatched' && next().legacy == true));
+      allow update: if stamped() && !changed('customerId') && !changed('orderId') && !changed('date') && !changed('legacy') && (
+        (can('dispatch.approve') && resource.data.status == 'pending' && next().status == 'dispatched' && only(['status', 'lines', 'authorizedBy']))
+        || (can('dispatch.edit') && resource.data.status == 'pending' && next().status in ['pending', 'cancelled'])
+        || (can('dispatch.edit') && !(resource.data.status in ['pending', 'cancelled', 'returned']) && next().status != 'pending'
+          && next().authorizedBy == resource.data.authorizedBy && (next().status != 'cancelled' || resource.data.legacy == true)));
+    }
+    match /attachments/{id} {
+      allow read: if can('dispatch.view');
+      allow create: if can('dispatch.edit') && fresh() && next().data.size() < 950000 && next().data.matches('data:image/.*');
+    }
+  }
+}

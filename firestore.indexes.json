@@ -1,0 +1,7 @@
+{ "indexes": [], "fieldOverrides": [
+  { "collectionGroup": "attachments", "fieldPath": "data", "indexes": [] },
+  { "collectionGroup": "journals", "fieldPath": "lines", "indexes": [] },
+  { "collectionGroup": "materials", "fieldPath": "lots", "indexes": [] },
+  { "collectionGroup": "products", "fieldPath": "lots", "indexes": [] },
+  { "collectionGroup": "production", "fieldPath": "lines", "indexes": [] }
+] }
