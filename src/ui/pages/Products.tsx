@@ -3,7 +3,7 @@ import type { Product } from '../../core/types';
 import { date, num, today, ugx } from '../../core/format';
 import { available } from '../../core/flows/sales';
 import { saveProduct, type ProductInput } from '../../core/flows/stock';
-import { Area, Check, Facts, match, NumField, Page, Pick, Search, Section, Sheet, Table, Text } from '../kit';
+import { Area, Check, Facts, Icon, match, NumField, Page, Pick, Search, Section, Sheet, Table, Text } from '../kit';
 import { go, useAll, useCan, useRoute, useSession } from '../store';
 import { AdjustSheet, OpeningSheet } from '../adjust';
 import { ProductPhotos, Thumb } from '../photos';
@@ -56,8 +56,8 @@ export default function Products() {
   const rows = data.filter((p) => (!cat || p.category === cat) && match(q, p.name, p.id, p.size)).sort((a, b) => +b.active - +a.active || a.category.localeCompare(b.category) || a.name.localeCompare(b.name));
   return (
     <Page title="Finished stock" about="Stock rises when a batch passes its quality check, and falls when goods are dispatched." actions={can('products.edit') && <button className="btn primary" onClick={() => setAdd(true)}>Add product</button>}>
-      <Section><div className="toolbar"><Search value={q} onChange={setQ} placeholder="Search product or code" /><Pick label="Category" value={cat} onChange={setCat} placeholder="All categories" options={cats.map((c) => [c, c])} /><button className="btn quiet" aria-pressed={view === 'photos'} onClick={() => setView(view === 'list' ? 'photos' : 'list')}>{view === 'list' ? 'Show as photos' : 'Show as a list'}</button></div>
-        {view === 'photos' && !loading && <div className="shelf">{rows.map((p) => <a key={p.id} href={`#/products/${p.id}`}><Thumb p={p} size={150} /><b>{p.name}</b><span>{p.size}{p.price ? `, ${ugx(p.price)}` : ''}</span><span className={available(p) > 0 ? '' : 'warn-t'}>{available(p) > 0 ? `${num(available(p))} free to sell` : 'None in stock'}</span></a>)}</div>}
+      <Section><div className="toolbar"><Search value={q} onChange={setQ} placeholder="Search product or code" /><Pick label="Category" value={cat} onChange={setCat} placeholder="All categories" options={cats.map((c) => [c, c])} /><button className="btn" aria-pressed={view === 'photos'} onClick={() => setView(view === 'list' ? 'photos' : 'list')}><Icon n={view === 'list' ? 'camera' : 'ledger'} size={18} />{view === 'list' ? 'Show as photos' : 'Show as a list'}</button></div>
+        {view === 'photos' && !loading && <div className="shelf">{[...rows].sort((a, b) => +!!b.thumb - +!!a.thumb).map((p) => <a key={p.id} href={`#/products/${p.id}`}><Thumb p={p} size={150} /><b>{p.name}</b><span>{p.size}{p.price ? `, ${ugx(p.price)}` : ''}</span><span className={available(p) > 0 ? '' : 'warn-t'}>{available(p) > 0 ? `${num(available(p))} free to sell` : 'None in stock'}</span></a>)}</div>}
         {view === 'list' && <Table rows={rows} loading={loading} to={(p) => `products/${p.id}`} empty={error ?? (q || cat ? 'Nothing matches.' : 'No products yet. Load the Nile Tropical list from Settings, or add one.')} cols={[{ h: 'Product', c: (p) => <span className="withthumb"><Thumb p={p} /><span>{p.name} {p.size}<span className="sub">{p.id}{p.active ? '' : ', not on sale'}</span></span></span> }, { h: 'Category', c: (p) => p.category, hide: true }, { h: 'Free to sell', num: true, c: (p) => <>{num(available(p))}<Level qty={available(p)} min={p.min} /></> }, { h: 'Reserved', num: true, c: (p) => (p.reserved ? num(p.reserved) : '') }, { h: 'In stock', num: true, c: (p) => num(p.qty) }, { h: 'Price', num: true, c: (p) => (p.price ? ugx(p.price) : <span className="warn-t">Not set</span>) }, ...(can('costs.view') ? [{ h: 'Value at cost', num: true, c: (p: Product) => ugx(p.value) }] : [])]} />}</Section>
       {add && <ProductForm cats={cats} onClose={() => setAdd(false)} />}
     </Page>
