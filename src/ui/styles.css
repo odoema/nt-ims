@@ -131,3 +131,4 @@ dialog.sheet { border: 0; padding: 0; margin: 0 0 0 auto; height: 100dvh; max-he
 @media (max-width: 760px) {
   .lines .row.cost { grid-template-columns: 1fr 1fr 1fr; border-bottom: 1px solid var(--line); padding-bottom: 12px; } .lines .row.cost > :first-child { grid-column: 1 / -1; } .row.cost > b { grid-column: 1 / 3; text-align: left; } .row.cost > b::before { content: 'Cost '; font-weight: 400; color: var(--soft); } .row.cost > .iconbtn { justify-self: end; } .lines .row.cost.head { display: none; }
 }
+.result > .note { margin-bottom: 18px; } .section-head > select { width: auto; max-width: 220px; }
