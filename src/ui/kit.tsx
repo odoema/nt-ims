@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useContext, createContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { STATUS_LABEL } from '../core/format';
 import { useAction } from './store';
 
@@ -75,9 +75,24 @@ export function Field({ label, hint, children, wide }: { label: string; hint?: R
   return <label className={`field ${wide ? 'wide' : ''}`}><span>{label}</span>{children}{hint && <small>{hint}</small>}</label>;
 }
 type TextProps = { label: string; value: string | null | undefined; onChange: (v: string) => void; hint?: ReactNode; type?: string; wide?: boolean; placeholder?: string; list?: string[]; disabled?: boolean; required?: boolean; autoComplete?: string; max?: string };
-export function Text({ label, value, onChange, hint, type = 'text', wide, list, ...rest }: TextProps) {
-  const id = useId();
-  return <Field label={label} hint={hint} wide={wide}><input type={type} value={value ?? ''} onChange={(e) => onChange(e.target.value)} list={list ? id : undefined} {...rest} />{list && <datalist id={id}>{list.map((x) => <option key={x} value={x} />)}</datalist>}</Field>;
+/** Choices for text boxes, by their label. Filled by suggest.tsx from the company's own records. */
+export const Choices = createContext<Record<string, string[]>>({});
+const OTHER = '\u0000other';
+export function Text(p: TextProps) {
+  const known = useContext(Choices)[p.label];
+  const list = [...new Set([...(p.list ?? []), ...(known ?? [])])];
+  return list.length && (p.type ?? 'text') === 'text' && !p.disabled ? <Combo {...p} list={list} /> : <Plain {...p} />;
+}
+/** A dropdown that still accepts something new. */
+function Combo({ label, value, onChange, hint, wide, list = [], placeholder, required, ...rest }: TextProps) {
+  const [typing, setTyping] = useState(false);
+  const v = value ?? '';
+  if (typing) return <Field label={label} wide={wide} hint={<button type="button" className="linkish" onClick={() => { setTyping(false); onChange(''); }}>Choose from the list</button>}><input autoFocus value={v} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} {...rest} /></Field>;
+  const all = v && !list.includes(v) ? [v, ...list] : list;
+  return <Field label={label} hint={hint} wide={wide}><select value={v} aria-label={label} required={required} onChange={(e) => { if (e.target.value === OTHER) { setTyping(true); onChange(''); } else onChange(e.target.value); }}><option value="">Choose</option>{all.map((x) => <option key={x} value={x}>{x}</option>)}<option value={OTHER}>Type something else</option></select></Field>;
+}
+function Plain({ label, value, onChange, hint, type = 'text', wide, list: _list, ...rest }: TextProps) {
+  return <Field label={label} hint={hint} wide={wide}><input type={type} value={value ?? ''} onChange={(e) => onChange(e.target.value)} {...rest} /></Field>;
 }
 export const Area = ({ label, value, onChange, hint }: { label: string; value: string | null | undefined; onChange: (v: string) => void; hint?: ReactNode }) => (
   <Field label={label} hint={hint} wide><textarea rows={3} value={value ?? ''} onChange={(e) => onChange(e.target.value)} /></Field>

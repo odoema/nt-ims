@@ -14,6 +14,7 @@ export const Level = ({ qty, min }: { qty: number; min: number }) => min ? <span
 function MaterialForm({ item, kind, onClose }: { item?: Material; kind: 'raw' | 'pack'; onClose: () => void }) {
   const { ctx } = useSession();
   const suppliers = useAll<Partner>('suppliers', 'suppliers.view').data;
+  const all = useAll<Material>('materials', 'materials.view').data;
   const [id, setId] = useState(item?.id ?? (kind === 'raw' ? 'RM-' : 'PK-'));
   const [v, set] = useState<MaterialInput>(item ?? { name: '', kind, category: CATS[kind][0], unit: kind === 'raw' ? 'kg' : 'pcs', min: 0, price: 0, supplierId: null, location: '', notes: '', active: true });
   const up = (p: Partial<MaterialInput>) => set({ ...v, ...p });
@@ -22,7 +23,7 @@ function MaterialForm({ item, kind, onClose }: { item?: Material; kind: 'raw' | 
       <div className="form">
         <Text label="Name" value={v.name} onChange={(name) => up({ name })} wide required />
         <Text label="Code" value={id} onChange={setId} disabled={!!item} hint="Unique. It cannot change later." required />
-        <Text label="Category" value={v.category} onChange={(category) => up({ category })} list={CATS[kind]} />
+        <Text label="Category" value={v.category} onChange={(category) => up({ category })} list={[...new Set([...CATS[kind], ...all.filter((m) => m.kind === kind).map((m) => m.category)])].sort()} />
         <PickField label="Stock unit" value={v.unit} onChange={(unit) => up({ unit })} options={UNITS.map((u) => [u, u])} placeholder={null} disabled={!!item} hint="Formulas can use g while stock is in kg." />
         <NumField label="Minimum stock" value={v.min} onChange={(min) => up({ min })} hint={`You are alerted at or below this many ${v.unit}.`} />
         {!item && <NumField label={`Price per ${v.unit} (UGX)`} value={v.price} onChange={(price) => up({ price })} />}

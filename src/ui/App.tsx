@@ -8,6 +8,7 @@ import { SessionProvider, Toasts, useAction, useCan, useCol, useCompany, useRout
 import { buildAlerts, type Alert } from '../core/alerts';
 import type { Adjustment, Dispatch, Intake, Material, Order, Product, Production, Purchase } from '../core/types';
 import { Icon, Note, Sheet } from './kit';
+import { SuggestProvider } from './suggest';
 import { Home } from './pages/Home';
 
 const pages = {
@@ -168,7 +169,7 @@ export function Root() {
     return null;
   }, [demo, db, access]);
 
-  if (session) return <SessionProvider value={session}><Shell /></SessionProvider>;
+  if (session) return <SessionProvider value={session}><SuggestProvider><Shell /></SuggestProvider></SessionProvider>;
   if (new URLSearchParams(location.search).has('demo') || live === null || user === undefined || (user && !access)) return <div className="loading" style={{ display: 'grid', placeItems: 'center', minHeight: '100dvh' }}><img src="logo.png" alt="Loading NT-IMS" width="90" /></div>;
   return <Gate live={live} user={user} access={access} onDemo={startDemo} />;
 }

@@ -1,6 +1,6 @@
 import { act, fail, need, type Ctx } from '../engine';
 import type { RecordBook, RecordRow } from '../types';
-import type { AppUser, Company } from '../types';
+import type { AppUser, Company, Lists } from '../types';
 import { ROLES } from '../perms';
 import { CATALOGUE } from '../catalogue';
 
@@ -24,6 +24,17 @@ export async function updatePerson(ctx: Ctx, uid: string, v: Pick<AppUser, 'name
     return { action: 'update', entity: 'user', ref: u.email, summary: `${v.name}: ${ROLES[v.role]?.label ?? v.role}, ${v.perms.length} permissions, ${v.active ? 'active' : 'access removed'}` };
   });
 }
+/** The company's own choices for dropdowns, on top of names already used in the records. */
+export async function saveLists(ctx: Ctx, v: Lists) {
+  need(ctx, 'settings.edit', 'edit the dropdown lists');
+  const tidy = (a: string[]) => [...new Set(a.map((x) => x.trim()).filter(Boolean))].slice(0, 200);
+  const data = { people: tidy(v.people), places: tidy(v.places), storage: tidy(v.storage), carriers: tidy(v.carriers) };
+  return act(ctx, async (t) => {
+    if (await t.get('settings/lists')) t.update('settings/lists', data); else await t.create('settings/lists', data);
+    return { action: 'update', entity: 'settings', ref: 'lists', summary: 'Updated the dropdown lists' };
+  });
+}
+
 export async function saveCompany(ctx: Ctx, v: Company) {
   need(ctx, 'settings.edit', 'edit company details');
   return act(ctx, async (t) => {
@@ -31,7 +42,6 @@ export async function saveCompany(ctx: Ctx, v: Company) {
     return { action: 'update', entity: 'settings', ref: 'company', summary: 'Company details updated' };
   });
 }
-/** Adds the Nile Tropical product list with zero stock. Products that already exist are left alone. */
 /** Adds old records to their month. Ones already there, by reference, are left alone. */
 export async function addRecords(ctx: Ctx, month: string, rows: RecordRow[]) {
   need(ctx, 'settings.edit', 'add old records');
@@ -47,6 +57,7 @@ export async function addRecords(ctx: Ctx, month: string, rows: RecordRow[]) {
   });
 }
 
+/** Adds the Nile Tropical product list with zero stock. Products that already exist are left alone. */
 export async function loadCatalogue(ctx: Ctx) {
   need(ctx, 'products.edit', 'add products');
   need(ctx, 'products.price', 'set selling prices');

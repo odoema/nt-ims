@@ -114,3 +114,5 @@ dialog.sheet { border: 0; padding: 0; margin: 0 0 0 auto; height: 100dvh; max-he
   .steps { flex-wrap: wrap; } .steps li { flex: 1 1 28%; font-size: 0.875rem; } .page-head .actions { width: 100%; } .page-head .actions .btn { flex: 1; } .sheet-body { padding: 16px; } .sheet footer { padding-inline: 16px; }
 }
 @media print { .rail, .topbar, .bottom, .actions, .banner { display: none !important; } .shell { display: block; } }
+
+.linkish { background: none; border: 0; padding: 0; font: inherit; color: var(--blue, #223f88); text-decoration: underline; cursor: pointer; }

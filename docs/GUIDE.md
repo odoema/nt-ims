@@ -46,6 +46,10 @@ Use **Outlets** for people and shops that hold our goods and pay as they sell.
 
 A sale entered by mistake can be undone from the order. If money was recorded, reverse the payment first.
 
+## Dropdown lists
+
+People, places, storage areas, buses, categories and sizes are dropdowns. Choose **Type something else** for a new one. It joins the list once it is saved in a record. An administrator can edit the lists under **Settings, Dropdown lists**.
+
 ## Old records
 
 **Old records** holds messages, receipts and reports from before the system, for searching. They never change stock or money. Only people who may see the activity log can open them. Add more with **Settings, Import a list**, using the type `record`.

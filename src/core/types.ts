@@ -178,6 +178,7 @@ export interface OutletEvent extends Meta {
 }
 
 /** Messages, receipts and reports from before the system. For looking up only: they never touch stock or money. */
+export interface Lists { people: string[]; places: string[]; storage: string[]; carriers: string[] }
 export interface RecordRow { ref: string; date: string; from: string; kind: string; text: string; amount: number }
 export interface RecordBook extends Meta { month: string; rows: RecordRow[] }
 

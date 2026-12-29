@@ -10,7 +10,8 @@ import { QcFacts } from './Quality';
 
 function PlanSheet({ preset, onClose }: { preset: [string, number]; onClose: () => void }) {
   const { ctx, user } = useSession();
-  const formulas = useAll<Formula>('formulas', 'formulas.view').data.filter((f) => f.active).sort((a, b) => a.productName.localeCompare(b.productName));
+  const every = useAll<Formula>('formulas', 'formulas.view').data, waiting = every.filter((f) => !f.active).length;
+  const formulas = every.filter((f) => f.active).sort((a, b) => a.productName.localeCompare(b.productName));
   const mats = useAll<Material>('materials', 'materials.view').data;
   const [v, set] = useState({ formulaId: preset[0], qty: preset[1], date: today(), responsible: user.name, notes: '' });
   const f = formulas.find((x) => x.id === v.formulaId);
@@ -18,7 +19,8 @@ function PlanSheet({ preset, onClose }: { preset: [string, number]; onClose: () 
   const short = need.filter((n) => n.have < n.need);
   return (
     <Sheet wide title="Plan a batch" onClose={onClose} saveLabel="Plan batch" done="Batch planned" onSave={async () => { go(`production/${await planProduction(ctx, v)}`); return true; }}>
-      {!formulas.length && <Note tone="warn">Write a formula first. The plan is calculated from it.</Note>}
+      {!!waiting && <Note>{waiting} {waiting === 1 ? 'formula is' : 'formulas are'} not listed because nobody has confirmed them. <a href="#/formulas">Check them</a> and switch on “In use”.</Note>}
+      {!formulas.length && !waiting && <Note tone="warn">Write a formula first. The plan is calculated from it.</Note>}
       <div className="form"><PickField label="Product and formula" value={v.formulaId} onChange={(formulaId) => set({ ...v, formulaId, qty: v.qty || formulas.find((x) => x.id === formulaId)?.batchQty || 0 })} options={formulas.map((x) => [x.id, `${x.productName}, ${x.name} v${x.version}`])} wide />
         <NumField label="Pieces to make" value={v.qty} onChange={(qty) => set({ ...v, qty })} /><Text label="Production date" type="date" value={v.date} onChange={(d) => set({ ...v, date: d })} /><Text label="Person responsible" value={v.responsible} onChange={(responsible) => set({ ...v, responsible })} wide /></div>
       {!!need.length && <><h3>Materials this needs</h3><div className="table-wrap keep"><table><thead><tr><th>Material</th><th className="num">Needed</th><th className="num">Usable stock</th></tr></thead><tbody>{need.map((n) => <tr key={n.m}><td>{n.name}</td><td className="num">{num(n.need)} {n.unit}</td><td className={`num ${n.have < n.need ? 'bad-t' : 'good-t'}`}>{num(n.have)}</td></tr>)}</tbody></table></div>
