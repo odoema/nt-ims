@@ -4,6 +4,7 @@ import { date, num, today, ugx } from '../../core/format';
 import { attachPhoto, cancelDispatch, deliverDispatch, prepareDispatch, recordPastDispatch, returnDispatch, sendDispatch, updateDispatch } from '../../core/flows/sales';
 import { deliveryNotePdf, save, shrinkPhoto } from '../../core/files';
 import { Area, AskReason, Facts, Icon, match, Note, Num, NumField, Page, Pick, PickField, Search, Section, Sheet, SignaturePad, Status, Steps, Table, Tabs, Text } from '../kit';
+import { Insights } from '../charts';
 import { go, toast, useAction, useAll, useCan, useCompany, useRecent, useRoute, useSession } from '../store';
 
 const HOW: [string, string][] = ['Bus parcel', 'Company vehicle', 'Boda boda', 'Courier', 'Collected by customer', 'By hand'].map((x) => [x, x]);
@@ -143,6 +144,7 @@ export default function Dispatch() {
   return (
     <Page title="Dispatch" about="Prepare the goods, have them authorized, send the receipt, then confirm delivery." actions={can('dispatch.edit') && <><button className="btn" onClick={() => setSheet('past')}>Copy from paper book</button><button className="btn primary" onClick={() => setSheet('new')}>Prepare dispatch</button></>}>
       <Tabs value={tab} onChange={setTab} tabs={[['open', 'Open', open.length], ['book', 'Dispatch book'], ['all', 'All dispatches']]} />
+      <Insights over measure="Pieces sent" dims={['Product', 'Destination']} onFilter={setQ} facts={data.filter((d) => !['pending', 'cancelled'].includes(d.status)).flatMap((d) => d.lines.map((l) => ({ date: d.date, value: l.qty - l.returned - l.damaged, dims: { Product: l.name, Destination: d.destination } })))} />
       <Section><div className="toolbar"><Search value={q} onChange={setQ} placeholder="Search customer, place, product or parcel" /></div>
         {tab === 'book' ? <Table rows={book} loading={loading} to={(r) => `dispatch/${r.d.id}`} empty="Nothing has been sent yet." cols={[{ h: 'Date', c: (r) => date(r.d.date) }, { h: 'Product', c: (r) => r.l.name }, { h: 'No', num: true, c: (r) => num(r.l.qty) }, { h: 'Destination', c: (r) => <>{r.d.destination}<span className="sub">{r.d.customerName}</span></> }, { h: 'Signed', c: (r) => r.d.signedBy || r.d.authorizedBy || '' }]} />
           : <Table rows={(tab === 'open' ? open : data).filter(hit)} loading={loading} to={(d) => `dispatch/${d.id}`} empty={error ?? (tab === 'open' ? 'No open dispatches.' : 'No dispatches yet.')} cols={cols} />}</Section>

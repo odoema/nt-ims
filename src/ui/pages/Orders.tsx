@@ -5,6 +5,7 @@ import { undoOutletSale } from '../../core/flows/outlets';
 import { available, balance, cancelOrder, createOrder, quickSale, recordPayment, reserveOrder, reversePayment } from '../../core/flows/sales';
 import { invoicePdf, receiptPdf, save } from '../../core/files';
 import { Area, AskReason, Facts, Icon, match, Note, Num, NumField, Page, Pick, PickField, Search, Section, Sheet, Status, Table, Tabs, Text } from '../kit';
+import { Insights } from '../charts';
 import { go, useAction, useAll, useCan, useCol, useCompany, useRecent, useRoute, useSession } from '../store';
 import { METHODS, PaySheet } from './Purchases';
 import { PrepareSheet } from './Dispatch';
@@ -104,6 +105,7 @@ export default function Orders() {
   return (
     <Page title="Orders" about="Saving an order reserves the stock, so the same pieces are never promised twice." actions={<>{can('sales.quick') && <button className="btn" onClick={() => setAdd('quick')}>Quick sale</button>}{can('orders.edit') && <button className="btn primary" onClick={() => setAdd('order')}>New order</button>}</>}>
       <Tabs value={tab} onChange={setTab} tabs={[['open', 'To send', open.length], ['owed', 'Not fully paid', owed.length], ['all', 'All orders']]} />
+      <Insights money over measure="Sales" dims={['Customer', 'Product']} onFilter={setQ} facts={data.filter((o) => o.status !== 'cancelled').flatMap((o) => o.lines.map((l) => ({ date: o.date, value: (l.qty - l.returned) * l.price * (o.subtotal ? o.total / o.subtotal : 1), dims: { Customer: o.customerName, Product: l.name } })))} />
       <Section><div className="toolbar"><Search value={q} onChange={setQ} placeholder="Search customer, order or product" /></div>
         <Table rows={rows} loading={loading} to={(o) => `orders/${o.id}`} empty={error ?? (tab === 'open' ? 'No orders waiting to be sent.' : 'No orders here.')} cols={[{ h: 'Customer', c: (o) => <>{o.customerName}<span className="sub">{o.lines.map((l) => `${num(l.qty)} ${l.name}`).join(', ')}</span></> }, { h: 'Order', c: (o) => o.id }, { h: 'Date', c: (o) => date(o.date) }, { h: 'Total', num: true, c: (o) => ugx(o.total) }, { h: 'Balance', num: true, c: (o) => ugx(balance(o)) }, { h: 'Status', c: (o) => <Status s={o.status} /> }]} /></Section>
       {add === 'order' && <NewOrder onClose={() => setAdd('')} />}{add === 'quick' && <QuickSale onClose={() => setAdd('')} />}

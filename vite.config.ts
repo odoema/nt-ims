@@ -12,7 +12,7 @@ export default defineConfig({
       workbox: { globPatterns: ['**/*.{js,css,html,woff2,png,svg}'], navigateFallbackDenylist: [/^\/__\//], maximumFileSizeToCacheInBytes: 4_000_000 },
       manifest: {
         name: 'NT-IMS, Nile Tropical', short_name: 'NT-IMS', description: 'Stock, production and dispatch for Nile Tropical Industries',
-        theme_color: '#1A2F66', background_color: '#F3F6FB', display: 'standalone', start_url: './',
+        theme_color: '#252423', background_color: '#EDEBE9', display: 'standalone', start_url: './',
         icons: [
           { src: 'icon-192.png', sizes: '192x192', type: 'image/png' },
           { src: 'icon-512.png', sizes: '512x512', type: 'image/png' },

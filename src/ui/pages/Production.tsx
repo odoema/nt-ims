@@ -5,6 +5,7 @@ import { addMonths, batchNumber, date, num, today, ugx } from '../../core/format
 import { r6 } from '../../core/units';
 import { cancelProduction, finishProduction, planProduction, scaleFormula, startProduction } from '../../core/flows/production';
 import { Area, AskReason, Facts, match, Note, Num, NumField, Page, PickField, Search, Section, Sheet, Status, Steps, Table, Tabs, Text } from '../kit';
+import { Insights } from '../charts';
 import { go, useAll, useCan, useRecent, useRoute, useSession } from '../store';
 import { QcFacts } from './Quality';
 
@@ -109,6 +110,7 @@ export default function ProductionPage() {
   return (
     <Page title="Production" about="Plan a batch, issue the materials, record what was made, then send it to quality." actions={can('production.edit') && <button className="btn primary" onClick={() => setAdd(true)}>Plan a batch</button>}>
       <Tabs value={tab} onChange={setTab} tabs={[['open', 'Open batches', open.length], ['done', 'Finished and closed']]} />
+      <Insights over measure="Pieces made" dims={['Product', 'Person']} onFilter={setQ} facts={data.filter((b) => ['qc', 'completed'].includes(b.status) && b.finishedOn).map((b) => ({ date: b.finishedOn!, value: b.good, dims: { Product: b.productName, Person: b.responsible } }))} />
       <Section><div className="toolbar"><Search value={q} onChange={setQ} placeholder="Search product, batch or person" /></div>
         <Table rows={rows} loading={loading} to={(b) => `production/${b.id}`} empty={error ?? (tab === 'open' ? 'No open batches. Plan one to start.' : 'No finished batches yet.')} cols={[{ h: 'Product', c: (b) => b.productName }, { h: 'Batch', c: (b) => b.batchNo ?? b.id }, { h: 'Date', c: (b) => date(b.finishedOn ?? b.date) }, { h: 'Planned', num: true, c: (b) => num(b.qty) }, { h: 'Good', num: true, c: (b) => (b.good ? num(b.good) : '') }, { h: 'Responsible', c: (b) => b.responsible }, { h: 'Status', c: (b) => <Status s={b.status} /> }]} /></Section>
       {(add || preset[0]) && <PlanSheet preset={preset} onClose={() => { setAdd(false); if (location.hash.includes('new:')) go('production'); }} />}

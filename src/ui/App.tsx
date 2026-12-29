@@ -9,6 +9,7 @@ import { buildAlerts, type Alert } from '../core/alerts';
 import type { Adjustment, Dispatch, Intake, Material, Order, Product, Production, Purchase } from '../core/types';
 import { Icon, Note, Sheet } from './kit';
 import { endVisit, useVisit } from './visit';
+import { Tips } from './charts';
 import { SuggestProvider } from './suggest';
 import { Home } from './pages/Home';
 
@@ -73,6 +74,7 @@ function Shell() {
       </aside>
       <main>
         <div className="topbar">
+          <span className="crumb">Nile Tropical<i>/</i><b>{flat.find((i) => i[0] === page)?.[1] ?? 'NT-IMS'}</b></span>
           <a className="mini" href="#/"><img src="logo.png" alt="" />NT-IMS</a>
           <button className="iconbtn" onClick={() => setBell(true)} aria-label={`Alerts, ${urgent} need attention`}><Icon n="bell" size={23} />{!!urgent && <span className="count">{urgent}</span>}</button>
         </div>
@@ -84,7 +86,7 @@ function Shell() {
       </main>
       <nav className="bottom" aria-label="Quick">{quick.map((i) => <a key={i[0]} href={`#/${i[0]}`} aria-current={page === i[0] ? 'page' : undefined}><Icon n={i[2]} size={23} />{i[1].split(' ')[0]}</a>)}<button onClick={() => setMenu(true)}><Icon n="more" size={23} />Menu</button></nav>
       {bell && <Sheet title="Alerts" onClose={() => setBell(false)}><AlertList alerts={alerts} onPick={() => setBell(false)} /></Sheet>}
-      <Toasts />
+      <Toasts /><Tips />
     </div>
   );
 }
@@ -93,7 +95,7 @@ export function AlertList({ alerts, onPick, max }: { alerts: Alert[]; onPick?: (
   return <ul className="alerts">{alerts.slice(0, max).map((a, i) => <li key={i} className={a.level}><a href={`#/${a.to}`} onClick={onPick}><i /><div><b>{a.title}</b><small>{a.detail}</small></div></a></li>)}</ul>;
 }
 
-const River = () => <svg viewBox="0 0 700 300" preserveAspectRatio="none" aria-hidden="true"><path d="M0 60C160 20 210 170 380 130S560 40 700 90V300H0Z" fill="#2b4b9b" /><path d="M0 150C140 90 240 230 400 190S580 120 700 170V300H0Z" fill="#3b60b8" /><path d="M0 230C160 180 260 280 420 250S600 210 700 240V300H0Z" fill="#5b82d6" /></svg>;
+const River = () => <svg viewBox="0 0 700 300" preserveAspectRatio="none" aria-hidden="true"><path d="M0 60C160 20 210 170 380 130S560 40 700 90V300H0Z" fill="#3b3a39" /><path d="M0 150C140 90 240 230 400 190S580 120 700 170V300H0Z" fill="#605e5c" /><path d="M0 230C160 180 260 280 420 250S600 210 700 240V300H0Z" fill="#c9a500" /></svg>;
 
 function Gate({ live, user, access, onDemo }: { live: boolean; user: User | null; access: Access | null; onDemo: () => void }) {
   const [mode, setMode] = useState<'in' | 'new' | 'reset'>('in');

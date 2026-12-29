@@ -50,6 +50,12 @@ A sale entered by mistake can be undone from the order. If money was recorded, r
 
 People, places, storage areas, buses, categories and sizes are dropdowns. Choose **Type something else** for a new one. It joins the list once it is saved in a record. An administrator can edit the lists under **Settings, Dropdown lists**.
 
+## Reading the charts
+
+The Overview works like a business report. Pick a period and a category at the top, and every card and chart follows. Choose a bar to filter the rest of the page by that product, customer or week; choose it again, or press **Clear**, to go back. Hold the pointer over a bar for the exact figure. The two small buttons on each chart show it as a table, or larger. Cards marked "now" ignore the period, because they show today's position.
+
+Lists and reports have their own charts, worked out from the same rows as the table under them. Choosing a bar filters the table. On a phone, press **Show charts** on a list.
+
 ## Product photos
 
 Open a product in Finished stock and press **Add photo**. Take the front first: it becomes the main photo and shows in every list. Then add the back label. Each product holds up to six. **Show as photos** on Finished stock turns the list into a picture shelf. Anyone who may see products sees the photos. Taking a photo off hides it from the product; the picture itself is kept.

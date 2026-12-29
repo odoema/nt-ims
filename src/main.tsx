@@ -1,5 +1,5 @@
 import { createRoot } from 'react-dom/client';
-import '@fontsource-variable/archivo/wdth.css';
+import '@fontsource-variable/open-sans/index.css';
 import './ui/styles.css';
 import { Root } from './ui/App';
 

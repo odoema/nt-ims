@@ -4,6 +4,7 @@ import { date, num, ugx } from '../../core/format';
 import { UNITS } from '../../core/units';
 import { saveMaterial, type MaterialInput } from '../../core/flows/stock';
 import { Area, Check, Facts, match, NumField, Page, PickField, Search, Section, Sheet, Table, Text } from '../kit';
+import { Insights } from '../charts';
 import { go, useAll, useCan, useRoute, useSession } from '../store';
 import { AdjustSheet, OpeningSheet } from '../adjust';
 import { ItemLedger } from './Ledger';
@@ -76,6 +77,7 @@ export default function Materials() {
   const rows = data.filter((m) => m.kind === kind && match(q, m.name, m.id, m.category)).sort((a, b) => +b.active - +a.active || a.name.localeCompare(b.name));
   return (
     <Page title={kind === 'raw' ? 'Raw materials' : 'Packaging'} about={kind === 'raw' ? 'Stock rises when a delivery passes its quality test, and falls when materials go to production.' : 'Bottles, jars, caps, labels, cartons, seals and bags.'} actions={can('materials.edit') && <button className="btn primary" onClick={() => setAdd(true)}>Add {kind === 'raw' ? 'material' : 'packaging'}</button>}>
+      {can('costs.view') && <Insights money measure="Stock value" dims={['Name', 'Category']} onFilter={setQ} facts={data.filter((m) => m.kind === kind && m.active).map((m) => ({ value: m.value, dims: { Name: m.name, Category: m.category } }))} />}
       <Section><div className="toolbar"><Search value={q} onChange={setQ} placeholder="Search name or code" /></div>
         <Table rows={rows} loading={loading} to={(m) => `${page}/${m.id}`} empty={error ?? (q ? 'Nothing matches that search.' : 'Add the first item to start tracking it.')} cols={[
           { h: 'Name', c: (m) => <>{m.name}<span className="sub">{m.id}{m.active ? '' : ', not in use'}</span></> }, { h: 'Category', c: (m) => m.category, hide: true },

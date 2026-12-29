@@ -4,6 +4,7 @@ import { addDays, date, num, today, ugx } from '../../core/format';
 import { approvePurchase, cancelPurchase, createPurchase, paySupplier, receiveGoods } from '../../core/flows/purchasing';
 import { r6 } from '../../core/units';
 import { Area, AskReason, Facts, Icon, match, Note, Num, NumField, Page, Pick, PickField, Search, Section, Sheet, Status, Steps, Table, Text } from '../kit';
+import { Insights } from '../charts';
 import { go, useAction, useAll, useCan, useRecent, useRoute, useSession } from '../store';
 
 export const METHODS: [string, string][] = ['Cash', 'MTN Mobile Money', 'Airtel Money', 'Bank transfer', 'Cheque'].map((m) => [m, m]);
@@ -100,6 +101,7 @@ export default function Purchases() {
   if (id) { const p = data.find((x) => x.id === id); return p ? <Detail p={p} /> : <Page title={loading ? 'Loading' : 'Order not found'} back="purchases">{null}</Page>; }
   return (
     <Page title="Purchases" about="Order from the supplier, receive the goods, test them, then they enter stock." actions={can('purchases.edit') && <button className="btn primary" onClick={() => setAdd(true)}>New purchase</button>}>
+      <Insights money over measure="Purchases" dims={['Supplier', 'Material']} onFilter={setQ} facts={data.filter((p) => p.status !== 'cancelled').flatMap((p) => p.lines.map((l) => ({ date: p.date, value: l.qty * l.price, dims: { Supplier: p.supplierName, Material: l.name } })))} />
       <Section><div className="toolbar"><Search value={q} onChange={setQ} placeholder="Search supplier, order or material" /></div>
         <Table rows={data.filter((p) => match(q, p.supplierName, p.id, p.invoiceNo, ...p.lines.map((l) => l.name)))} loading={loading} to={(p) => `purchases/${p.id}`} empty={error ?? 'No purchases yet.'} cols={[
           { h: 'Supplier', c: (p) => <>{p.supplierName}<span className="sub">{p.lines.map((l) => l.name).join(', ')}</span></> }, { h: 'Order', c: (p) => p.id }, { h: 'Ordered', c: (p) => date(p.date) }, { h: 'Total', num: true, c: (p) => ugx(p.total) }, { h: 'Paid', num: true, c: (p) => ugx(p.paid) },
