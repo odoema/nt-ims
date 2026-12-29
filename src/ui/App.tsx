@@ -10,6 +10,7 @@ import type { Adjustment, Dispatch, Intake, Material, Order, Product, Production
 import { Icon, Note, Sheet } from './kit';
 import { endVisit, useVisit } from './visit';
 import { Tips } from './charts';
+import { InstallButton, UpdateBar } from './install';
 import { SuggestProvider } from './suggest';
 import { Home } from './pages/Home';
 
@@ -68,6 +69,7 @@ function Shell() {
     <div className="shell">
       <aside className={`rail ${menu ? 'open' : ''}`}>
         <a className="brand" href="#/"><img src="logo.png" alt="" /><div><b>NT-IMS</b><span>Nile Tropical Industries</span></div>{menu && <button className="iconbtn" style={{ marginLeft: 'auto', color: '#fff' }} onClick={(e) => { e.preventDefault(); setMenu(false); }} aria-label="Close menu"><Icon n="close" /></button>}</a>
+        <InstallButton className="rail-install" />
         <nav aria-label="Main">{groups.map((g) => <div key={g.group}>{g.group && <h3>{g.group}</h3>}{g.items.map(link)}</div>)}</nav>
         <div className="me"><div><b>{user.name}</b>{ROLES[user.role]?.label ?? user.role}</div><button className="iconbtn" onClick={signOut} aria-label={db.mode === 'demo' ? 'Leave demo' : 'Sign out'}><Icon n="out" /></button></div>
         <div className="credit">Authored by <a href="https://brianodoch.com" target="_blank" rel="noreferrer">brianodoch.com</a></div>
@@ -86,7 +88,7 @@ function Shell() {
       </main>
       <nav className="bottom" aria-label="Quick">{quick.map((i) => <a key={i[0]} href={`#/${i[0]}`} aria-current={page === i[0] ? 'page' : undefined}><Icon n={i[2]} size={23} />{i[1].split(' ')[0]}</a>)}<button onClick={() => setMenu(true)}><Icon n="more" size={23} />Menu</button></nav>
       {bell && <Sheet title="Alerts" onClose={() => setBell(false)}><AlertList alerts={alerts} onPick={() => setBell(false)} /></Sheet>}
-      <Toasts /><Tips />
+      <UpdateBar /><Toasts /><Tips />
     </div>
   );
 }
@@ -115,7 +117,7 @@ function Gate({ live, user, access, onDemo }: { live: boolean; user: User | null
   const swap = (m: typeof mode) => { setMode(m); setError(''); setSent(''); };
   return (
     <div className="gate">
-      <div className="side"><img src="logo.png" alt="Nile Tropical Industries Ltd" /><div><h1>From raw shea to the customer’s hands</h1><p>One shared record of materials, production, quality, stock and dispatch.</p></div><footer>Authored by <a style={{ color: '#fff' }} href="https://brianodoch.com">brianodoch.com</a></footer><River /></div>
+      <UpdateBar /><div className="side"><img src="logo.png" alt="Nile Tropical Industries Ltd" /><div><h1>From raw shea to the customer’s hands</h1><p>One shared record of materials, production, quality, stock and dispatch.</p></div><footer>Authored by <a style={{ color: '#fff' }} href="https://brianodoch.com">brianodoch.com</a></footer><River /></div>
       <div className="box">
         {!live ? <><h2>Set-up needed</h2><p>This copy is not connected to a Firebase project yet. You can still open the demo.</p></>
           : user && access ? <>
@@ -141,6 +143,7 @@ function Gate({ live, user, access, onDemo }: { live: boolean; user: User | null
         {live && <p className="about">NT-IMS keeps a record of sign-ins, the pages people open and the changes they make.</p>}
         <div className="or">or</div>
         <button className="btn" onClick={onDemo}>Look around the demo</button>
+        <InstallButton className="btn quiet" />
       </div>
     </div>
   );

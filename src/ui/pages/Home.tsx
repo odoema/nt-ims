@@ -6,6 +6,7 @@ import { AlertList } from '../App';
 import { finishSetup } from '../../core/flows/admin';
 import { group, inBin, months, short, total, weeks, type Bin, type Fact } from '../../core/insight';
 import { Bars, binned, Blank, Card, Columns, Donut, HUES, sliceGrid, Tile } from '../charts';
+import { InstallCard } from '../install';
 import { Icon, Note, Page, Pick, Section, Status, Table } from '../kit';
 import { useAction, useAll, useCan, useCol, useRecent, useSession } from '../store';
 
@@ -95,6 +96,7 @@ export function Home({ alerts }: { alerts: Alert[] }) {
   const anyMade = can('production.view'), anySent = can('dispatch.view'), anySales = can('orders.view');
   return (
     <Page title="Overview" about={`Hello, ${user.name.split(' ')[0]}. ${date(p.from)} to ${date(p.to)}`}>
+      {db.mode === 'live' && <InstallCard />}
       <div className="slicers" role="group" aria-label="Filters">
         <div className="chips" role="group" aria-label="Period">{PERIODS.map(([id, l]) => <button key={id} type="button" aria-pressed={period === id} onClick={() => { setPeriod(id); if (pick?.dim === 'time') setPick(null); }}>{l}</button>)}</div>
         {cats.length > 1 && <Pick label="Category" value={cat} onChange={(c) => { setCat(c); setPick(null); }} placeholder="All categories" options={cats.map((c) => [c, c])} />}

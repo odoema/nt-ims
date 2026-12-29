@@ -35,7 +35,7 @@ export function Tile({ title, note, children, grid, span = 6, side }: { title: s
   const [table, setTable] = useState(false), [big, setBig] = useState(false);
   const body = table && grid ? <div className="table-wrap keep mini" tabIndex={0} role="region" aria-label={title}><table><thead><tr>{grid.cols.map((c, i) => <th key={c} className={i ? 'num' : ''}>{c}</th>)}</tr></thead><tbody>{grid.rows.map((r, i) => <tr key={i}>{r.map((c, k) => <td key={k} className={k ? 'num' : ''}>{typeof c === 'number' ? num(c) : c}</td>)}</tr>)}</tbody></table></div> : children;
   return (
-    <section className="tile" style={{ ['--span' as string]: span }}>
+    <section className={span === 4 ? 'tile s4' : 'tile'} style={{ ['--span' as string]: span }}>
       <header><h2>{title}</h2><div className="tile-tools">{side}{grid && !!grid.rows.length && <><button className="iconbtn" aria-pressed={table} aria-label={table ? `Show ${title} as a chart` : `Show ${title} as a table`} title={table ? 'Show as a chart' : 'Show as a table'} onClick={() => setTable(!table)}><Icon n={table ? 'reports' : 'ledger'} size={16} /></button><button className="iconbtn" aria-label={`Enlarge ${title}`} title="Enlarge" onClick={() => setBig(true)}><Icon n="grow" size={16} /></button></>}</div></header>
       {note && <p className="tile-note">{note}</p>}
       <div className="tile-body">{body}</div>

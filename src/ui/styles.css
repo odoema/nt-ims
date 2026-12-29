@@ -34,7 +34,7 @@ main { min-width: 0; padding: 0 clamp(16px, 3vw, 40px) 48px; }
 .banner { background: var(--warn-bg); color: var(--warn); padding: 9px clamp(16px, 3vw, 40px); margin: -18px calc(-1 * clamp(16px, 3vw, 40px)) 18px; display: flex; gap: 6px 16px; flex-wrap: wrap; justify-content: space-between; font-size: 0.9375rem; }
 .banner button { background: none; border: 0; text-decoration: underline; cursor: pointer; padding: 0; font-weight: 620; }
 
-.page { max-width: 1560px; }
+.page { max-width: 2100px; }
 .page-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 14px 24px; flex-wrap: wrap; margin: 2px 0 22px; }
 .about { color: var(--soft); max-width: 68ch; margin-top: 5px; } .backlink { display: inline-flex; align-items: center; gap: 4px; text-decoration: none; margin-bottom: 6px; min-height: 28px; }
 .actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
@@ -76,7 +76,7 @@ input, select, textarea { width: 100%; border: 1px solid #a19f9d; border-radius:
 .blockline { border: 1px solid var(--line); border-radius: var(--r); padding: 14px; margin-bottom: 12px; } .blockline > h3 { margin-bottom: 10px; } .form.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .totals { margin-left: auto; width: min(330px, 100%); display: grid; gap: 5px; padding: 12px 18px 18px; } .totals div { display: flex; justify-content: space-between; } .totals .big { font-weight: 700; font-size: 1.125rem; border-top: 1px solid var(--line); padding-top: 7px; }
 
-dialog.sheet { border: 0; padding: 0; margin: 0 0 0 auto; height: 100dvh; max-height: none; width: min(560px, 100vw); max-width: none; background: var(--paper); color: inherit; box-shadow: -12px 0 40px #00000033; } dialog.sheet.wide { width: min(820px, 100vw); } dialog::backdrop { background: #00000073; }
+dialog.sheet { border: 0; padding: 0; margin: 0 0 0 auto; height: 100dvh; max-height: none; width: min(560px, 100vw); max-width: none; background: var(--paper); color: var(--ink); font-size: 1rem; box-shadow: -12px 0 40px #00000033; } dialog.sheet.wide { width: min(820px, 100vw); } dialog::backdrop { background: #00000073; }
 @media (prefers-reduced-motion: no-preference) { dialog.sheet[open] { animation: slide 0.2s ease-out; } @keyframes slide { from { transform: translateX(40px); opacity: 0.4; } } }
 .sheet form { display: flex; flex-direction: column; height: 100%; } .sheet header { display: flex; justify-content: space-between; align-items: center; padding: 14px 14px 12px 22px; border-bottom: 1px solid var(--line); } .sheet-body { flex: 1; overflow-y: auto; padding: 20px 22px; } .sheet-body > p { margin-bottom: 14px; } .sheet-body > .note { margin-bottom: 16px; } .sheet-body h3 { margin: 20px 0 10px; } .sheet footer { border-top: 1px solid var(--line); padding: 12px 22px calc(12px + env(safe-area-inset-bottom)); display: grid; gap: 10px; } .sheet footer .actions { justify-content: flex-end; }
 
@@ -150,3 +150,21 @@ dialog.sheet { border: 0; padding: 0; margin: 0 0 0 auto; height: 100dvh; max-he
 @media (max-width: 1100px) { .tile { grid-column: span 12; } }
 @media (max-width: 900px) { .crumb { display: none; } .topbar { margin-bottom: 14px; padding: 6px 12px 6px 16px; } .banner { margin-top: -14px; } .slicers .hint { display: none; } }
 @media (max-width: 640px) { .kpis { grid-template-columns: 1fr 1fr; gap: 8px; } .kpi { padding: 10px 12px; } .canvas { gap: 8px; margin-bottom: 8px; } .chips { width: 100%; } .chips button { flex: 1; padding: 6px 4px; font-size: 0.875rem; line-height: 1.2; } .slicers > select { width: 100%; min-height: 42px; } .xaxis .skip { visibility: hidden; } .colchart { padding: 4px 12px 0; } .plot { height: 170px; } .donut { grid-template-columns: 118px minmax(0, 1fr); padding: 4px 12px 0; } }
+
+/* Installing and updating */
+.rail-install { margin: 0 8px 10px; display: flex; align-items: center; gap: 10px; border: 1px solid #605e5c; border-radius: var(--r); background: none; color: #fff; padding: 8px 12px; min-height: 40px; cursor: pointer; } .rail-install:hover { background: #3b3a39; border-color: var(--accent); }
+.install-card { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; background: var(--paper); border-radius: var(--r); box-shadow: var(--lift); border-left: 4px solid var(--accent); padding: 10px 14px; margin-bottom: 12px; } .install-card img { border-radius: 10px; } .install-card > div:nth-child(2) { flex: 1 1 200px; } .install-card b { font-weight: 600; } .install-card small { display: block; color: var(--soft); font-size: 0.875rem; } .install-card .actions { margin-left: auto; }
+.howto { margin: 0 0 18px; padding-left: 26px; display: grid; gap: 14px; font-size: 1.05rem; } .howto li::marker { font-weight: 600; }
+.update { position: fixed; z-index: 90; left: 50%; bottom: 22px; transform: translateX(-50%); display: flex; align-items: center; gap: 16px; background: var(--ink); color: #fff; padding: 9px 10px 9px 18px; border-radius: var(--r); box-shadow: 0 6px 24px #00000059; width: max-content; max-width: calc(100vw - 24px); } .update .btn { white-space: nowrap; }
+/* Every size of screen */
+.tile > header { flex-wrap: wrap; } .tile-tools { flex-wrap: wrap; margin-left: auto; justify-content: flex-end; min-width: 0; max-width: 100%; }
+main { padding-left: max(clamp(16px, 3vw, 40px), env(safe-area-inset-left)); padding-right: max(clamp(16px, 3vw, 40px), env(safe-area-inset-right)); } .rail { padding-left: env(safe-area-inset-left); } dialog.sheet { padding-right: env(safe-area-inset-right); }
+@media (min-width: 641px) and (max-width: 1100px) { .tile.s4 { grid-column: span 6; } .tile:not(.s4) + .tile.s4, .tile.s4:first-child { grid-column: span 12; } }
+@media (max-width: 900px) { .update { bottom: calc(76px + env(safe-area-inset-bottom)); } main { padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); } .rail.open { padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); } }
+@media (max-width: 420px) { .tile-tools select { max-width: 128px; } .install-card .actions { width: 100%; justify-content: flex-end; } }
+/* A phone held sideways: give the height back to the work. */
+@media (max-height: 480px) and (max-width: 1000px) {
+  .topbar { min-height: 42px; padding-block: 2px; } .topbar .mini img { width: 28px; height: 28px; } .bottom a, .bottom button { display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 42px; padding: 4px; } main { padding-bottom: 60px; } .update { bottom: 52px; }
+  .sheet header { padding-block: 5px; } .sheet-body { padding-block: 12px; } .sheet footer { padding-block: 7px calc(7px + env(safe-area-inset-bottom)); } .plot { height: 150px; } .shot { max-height: 80dvh; }
+}
+@media (min-width: 2200px) { :root { font-size: 18px; --rail: 270px; } .plot { height: 280px; } }

@@ -105,6 +105,10 @@ Each product has batch letters. A White Fox batch made on 14 December 2026 is nu
 
 Open **Trace a batch** and enter the batch number, or scan its QR label. You see the materials and suppliers, who made it, the quality result, where the sample is, and every customer who received that batch.
 
-## Put it on an Android phone
+## Install it on a phone, tablet or computer
 
-Open the site in Chrome, open the menu, and choose **Add to Home screen** or **Install app**.
+Press **Install app** in the side menu (on a phone, press **Menu** first), or **Install** on the Overview. Android phones and computers with Chrome or Edge install it at once. On iPhone, iPad and other browsers the button shows the steps to follow.
+
+Install from a normal browser, not from a link opened inside WhatsApp. Once installed it has its own icon, opens full screen, and shows records already seen on that device when there is no internet. Saving always needs a connection. Hold the icon to jump to stock, orders, dispatch or quick entry.
+
+When a new version is out, a bar appears with **Update now**. Finish what you are typing first, then press it.
