@@ -134,8 +134,10 @@ service cloud.firestore {
       allow create: if can('products.edit') && fresh() && next().qty == 0 && next().value == 0 && next().reserved == 0 && next().lots.size() == 0
         && (next().price == 0 || can('products.price'));
       allow update: if stamped() && (
-        (can('products.edit') && only(['name', 'category', 'size', 'min', 'shelfMonths', 'batchCode', 'notes', 'active', 'price'])
-          && (!changed('price') || can('products.price')))
+        (can('products.edit') && only(['name', 'category', 'size', 'min', 'shelfMonths', 'batchCode', 'notes', 'active', 'price', 'photos', 'thumb'])
+          && (!changed('price') || can('products.price'))
+          && (!changed('photos') || next().photos.size() <= 6)
+          && (!changed('thumb') || next().thumb == null || (next().thumb.size() < 30000 && next().thumb.matches('data:image/.*'))))
         || ((can('orders.edit') || can('dispatch.approve')) && only(['reserved']) && next().reserved >= 0)
         || (active() && only(['lots', 'qty', 'value', '_j', 'produced', 'dispatched', 'damaged', 'reserved'])
           && next().reserved >= 0 && posted('p', id)
@@ -233,8 +235,8 @@ service cloud.firestore {
           && next().amount == -get(/databases/$(db)/documents/payments/$(next().reversalOf)).data.amount));
     }
     match /dispatches/{id} {
-      allow read: if can('dispatch.view');
-      allow create: if can('dispatch.edit') && fresh()
+      allow read: if can('dispatch.view') || (can('products.view') && resource.data.of == 'product');
+      allow create: if (can('dispatch.edit') || (can('products.edit') && next().of == 'product')) && fresh()
         && ((next().status == 'pending' && next().legacy == false) || (next().status == 'dispatched' && next().legacy == true));
       allow create: if can('sales.quick') && fresh() && next().status == 'delivered' && next().counter == true && saleJournal();
       allow create: if can('dispatch.approve') && fresh() && next().status == 'dispatched' && next().legacy == false && next().outlet == true && ledger('DISPATCH');
@@ -253,6 +255,25 @@ service cloud.firestore {
     match /attachments/{id} {
       allow read: if can('dispatch.view');
       allow create: if can('dispatch.edit') && fresh() && next().data.size() < 950000 && next().data.matches('data:image/.*');
+    }
+    // Saved costings: a dated working paper. Added, never edited.
+    match /costings/{id} {
+      allow read: if can('costs.view');
+      allow create: if can('costs.view') && fresh() && next().total >= 0 && next().good > 0;
+    }
+    // Who had the app open, when, and on what. Each person writes only their own, with the server's clock,
+    // and can only add to it. Nobody can remove a visit or change its start.
+    match /visits/{id} {
+      allow read: if can('audit.view') || (request.auth != null && resource.data.uid == request.auth.uid);
+      allow create: if active() && next().uid == request.auth.uid && next().name == me().name && next().email == me().email
+        && next().start == request.time && next().seen == request.time && next().out == false
+        && next().keys().hasOnly(['uid', 'name', 'email', 'start', 'seen', 'fresh', 'out', 'device', 'opened', 'files'])
+        && next().device.size() < 80 && next().opened.size() <= 40 && next().files.size() <= 100;
+      allow update: if active() && resource.data.uid == request.auth.uid && resource.data.out == false
+        && next().diff(resource.data).affectedKeys().hasOnly(['seen', 'out', 'opened', 'files'])
+        && next().seen == request.time
+        && next().opened.hasAll(resource.data.opened) && next().opened.size() <= 40
+        && next().files.hasAll(resource.data.files) && next().files.size() <= 100;
     }
   }
 }

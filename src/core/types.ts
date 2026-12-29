@@ -54,6 +54,8 @@ export interface Product extends Meta {
   reserved: number;
   value: number;
   lots: Lots;
+  photos?: ProductPhoto[];
+  thumb?: string | null; // small copy of the first photo, for lists
   produced: number;
   dispatched: number;
   damaged: number;
@@ -214,4 +216,24 @@ export interface Invite extends Meta { email: string; name: string; role: string
 export interface Company {
   name: string; address: string; phone: string; email: string; tin: string; payTo: string;
   expiryDays: number;
+}
+
+export interface ProductPhoto { id: string; label: string }
+
+export interface CostLine { m: string | null; name: string; kind: 'raw' | 'pack'; qty: number; unit: string; per: string; price: number }
+/** A worked costing, kept exactly as it was on the day. It never changes stock, formulas or prices. */
+export interface Costing extends Meta {
+  title: string; productId: string | null; date: string;
+  planned: number; good: number;
+  lines: CostLine[];
+  labour: number; power: number; transport: number; other: number;
+  wholesale: number; retail: number; paper: number; notes: string | null;
+  total: number; each: number;
+}
+
+/** One stretch of time somebody had the app open. What they changed is in the audit log under the same uid. */
+export interface Visit {
+  id: string; uid: string; name: string; email: string;
+  start: number; seen: number; fresh: boolean; out: boolean;
+  device: string; opened: string[]; files: { at: number; what: string }[];
 }

@@ -2,6 +2,7 @@ import type { Company, Dispatch, Order, Payment } from './types';
 import type { Cell, Column } from './reports';
 import { date, num, today, ugx } from './format';
 import { balance } from './flows/sales';
+import { noteFile } from './note';
 
 const BLUE: [number, number, number] = [35, 62, 133];
 export const show = (c: Cell, t?: Column['t']) =>
@@ -9,7 +10,7 @@ export const show = (c: Cell, t?: Column['t']) =>
 
 export function save(blob: Blob, name: string) {
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob); a.download = name; a.click();
+  a.href = URL.createObjectURL(blob); a.download = name; a.click(); noteFile(name);
   setTimeout(() => URL.revokeObjectURL(a.href), 30_000);
 }
 
@@ -120,5 +121,15 @@ export async function shrinkPhoto(file: File): Promise<string> {
   c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height);
   let q = 0.72, out = c.toDataURL('image/jpeg', q);
   while (out.length > 400_000 && q > 0.3) out = c.toDataURL('image/jpeg', (q -= 0.12));
+  return out;
+}
+/** A small square copy for lists. The middle of the picture is kept. */
+export async function thumbnail(dataUrl: string): Promise<string> {
+  const img = await createImageBitmap(await (await fetch(dataUrl)).blob());
+  const side = Math.min(img.width, img.height), c = document.createElement('canvas');
+  c.width = c.height = 160;
+  c.getContext('2d')!.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, 160, 160);
+  let q = 0.7, out = c.toDataURL('image/jpeg', q);
+  while (out.length > 28_000 && q > 0.2) out = c.toDataURL('image/jpeg', (q -= 0.15));
   return out;
 }

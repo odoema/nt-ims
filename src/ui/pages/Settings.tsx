@@ -10,7 +10,7 @@ import { save } from '../../core/files';
 import { Area, Note, NumField, Page, Section, Text } from '../kit';
 import { toast, useAction, useCan, useCol, useCompany, useSession } from '../store';
 
-const COLLECTIONS = ['settings', 'users', 'invites', 'materials', 'products', 'formulas', 'production', 'suppliers', 'purchases', 'intakes', 'customers', 'orders', 'payments', 'dispatches', 'outlets', 'outletEvents', 'records', 'attachments', 'adjustments', 'journals', 'audit', 'counters'];
+const COLLECTIONS = ['settings', 'users', 'invites', 'materials', 'products', 'formulas', 'production', 'suppliers', 'purchases', 'intakes', 'customers', 'orders', 'payments', 'dispatches', 'outlets', 'outletEvents', 'records', 'attachments', 'adjustments', 'journals', 'audit', 'costings', 'visits', 'counters'];
 
 function ImportList() {
   const { ctx } = useSession();

@@ -50,6 +50,26 @@ A sale entered by mistake can be undone from the order. If money was recorded, r
 
 People, places, storage areas, buses, categories and sizes are dropdowns. Choose **Type something else** for a new one. It joins the list once it is saved in a record. An administrator can edit the lists under **Settings, Dropdown lists**.
 
+## Product photos
+
+Open a product in Finished stock and press **Add photo**. Take the front first: it becomes the main photo and shows in every list. Then add the back label. Each product holds up to six. **Show as photos** on Finished stock turns the list into a picture shelf. Anyone who may see products sees the photos. Taking a photo off hides it from the product; the picture itself is kept.
+
+## Costing calculator
+
+Start from a formula, or type the items yourself. Change any price, quantity or cost and the results follow at once: total batch cost, cost of one good piece, profit, margin and markup at wholesale and retail, and the price that gives the profit you want. Enter fewer good pieces than planned to see what spoilage costs. If you are copying from paper, type the paper's total too, and the app tells you if the lines do not add up to it.
+
+The calculator never changes stock, formulas or prices. **Save costing** keeps a dated copy that cannot be edited. Only people who may see costs can open it.
+
+## Who signed in and what they did
+
+**Sign-ins** (administrators) shows who is in the app now, when each person was last seen, and every visit: when they came in, how long they stayed, the device, the pages they opened, the files they downloaded and each change they made. Open a visit to read it step by step.
+
+- Changes can never happen without an entry: the database refuses them. Visits are recorded by the person's own app, so a visit made without a connection is not listed.
+- "Already signed in" means the person opened the app without typing a password, because that device was still signed in.
+- A new visit starts after half an hour away.
+- Visits are recorded from 29 December 2026. Earlier changes are in the Activity log.
+- Everyone is told on the sign-in page that this record is kept.
+
 ## Old records
 
 **Old records** holds messages, receipts and reports from before the system, for searching. They never change stock or money. Only people who may see the activity log can open them. Add more with **Settings, Import a list**, using the type `record`.

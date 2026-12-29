@@ -6,6 +6,7 @@ import { saveProduct, type ProductInput } from '../../core/flows/stock';
 import { Area, Check, Facts, match, NumField, Page, Pick, Search, Section, Sheet, Table, Text } from '../kit';
 import { go, useAll, useCan, useRoute, useSession } from '../store';
 import { AdjustSheet, OpeningSheet } from '../adjust';
+import { ProductPhotos, Thumb } from '../photos';
 import { ItemLedger } from './Ledger';
 import { Level } from './Materials';
 
@@ -33,6 +34,7 @@ function Detail({ p, cats }: { p: Product; cats: string[] }) {
   return (
     <Page title={`${p.name} ${p.size}`} about={`${p.id}, ${p.category}`} back="products" actions={<>{can('stock.adjust') && <button className="btn" onClick={() => setSheet('open')}>Add opening stock</button>}{can('stock.adjust') && <button className="btn" disabled={!p.qty} onClick={() => setSheet('adjust')}>Count or adjust</button>}{can('products.edit') && <button className="btn" onClick={() => setSheet('edit')}>Edit</button>}</>}>
       <div className="figures"><div><span>Free to sell</span><b>{num(available(p))}</b><Level qty={available(p)} min={p.min} /></div><div><span>In stock</span><b>{num(p.qty)}</b><small>{num(p.reserved)} reserved for orders</small></div><div><span>Selling price</span><b>{p.price ? ugx(p.price) : 'Not set'}</b>{can('costs.view') && !!p.qty && <small>costs {ugx(cost)} to make</small>}</div>{can('costs.view') && <div><span>Stock value at cost</span><b>{ugx(p.value)}</b></div>}</div>
+      <ProductPhotos p={p} />
       <Section title="Batches in stock"><Table rows={lots} empty="No stock yet. Approve a production batch, or add opening stock." cols={[{ h: 'Batch', c: (l) => (l.id.startsWith('BN-') && can('production.view') ? <a href={`#/trace/${l.id}`}>{l.no}</a> : l.no) }, { h: 'In stock', num: true, c: (l) => num(l.qty) }, { h: 'Made', c: (l) => date(l.in) }, { h: 'Expires', c: (l) => <span className={l.exp && l.exp < today() ? 'bad-t' : ''}>{date(l.exp) || 'No expiry'}</span> }, ...(can('costs.view') ? [{ h: 'Cost per piece', num: true, c: (l: any) => ugx(l.cost) }] : [])]} /></Section>
       <Section title="Since the start"><Facts items={[['Made and approved', num(p.produced)], ['Dispatched', num(p.dispatched)], ['Damaged or written off', num(p.damaged)], ['Batch letters', p.batchCode], ['Minimum stock', p.min ? num(p.min) : 'Not set'], ['Shelf life', p.shelfMonths ? `${p.shelfMonths} months` : 'Not set'], ['Notes', p.notes]]} /></Section>
       {can('ledger.view') && <ItemLedger k="p" id={p.id} />}
@@ -47,14 +49,16 @@ export default function Products() {
   const { data, loading, error } = useAll<Product>('products', 'products.view');
   const [q, setQ] = useState('');
   const [cat, setCat] = useState('');
+  const [view, setView] = useState<'list' | 'photos'>('list');
   const [add, setAdd] = useState(false);
   const cats = [...new Set(data.map((p) => p.category))].sort();
   if (id) { const p = data.find((x) => x.id === id); return p ? <Detail key={id} p={p} cats={cats} /> : <Page title={loading ? 'Loading' : 'Product not found'} back="products">{null}</Page>; }
   const rows = data.filter((p) => (!cat || p.category === cat) && match(q, p.name, p.id, p.size)).sort((a, b) => +b.active - +a.active || a.category.localeCompare(b.category) || a.name.localeCompare(b.name));
   return (
     <Page title="Finished stock" about="Stock rises when a batch passes its quality check, and falls when goods are dispatched." actions={can('products.edit') && <button className="btn primary" onClick={() => setAdd(true)}>Add product</button>}>
-      <Section><div className="toolbar"><Search value={q} onChange={setQ} placeholder="Search product or code" /><Pick label="Category" value={cat} onChange={setCat} placeholder="All categories" options={cats.map((c) => [c, c])} /></div>
-        <Table rows={rows} loading={loading} to={(p) => `products/${p.id}`} empty={error ?? (q || cat ? 'Nothing matches.' : 'No products yet. Load the Nile Tropical list from Settings, or add one.')} cols={[{ h: 'Product', c: (p) => <>{p.name} {p.size}<span className="sub">{p.id}{p.active ? '' : ', not on sale'}</span></> }, { h: 'Category', c: (p) => p.category, hide: true }, { h: 'Free to sell', num: true, c: (p) => <>{num(available(p))}<Level qty={available(p)} min={p.min} /></> }, { h: 'Reserved', num: true, c: (p) => (p.reserved ? num(p.reserved) : '') }, { h: 'In stock', num: true, c: (p) => num(p.qty) }, { h: 'Price', num: true, c: (p) => (p.price ? ugx(p.price) : <span className="warn-t">Not set</span>) }, ...(can('costs.view') ? [{ h: 'Value at cost', num: true, c: (p: Product) => ugx(p.value) }] : [])]} /></Section>
+      <Section><div className="toolbar"><Search value={q} onChange={setQ} placeholder="Search product or code" /><Pick label="Category" value={cat} onChange={setCat} placeholder="All categories" options={cats.map((c) => [c, c])} /><button className="btn quiet" aria-pressed={view === 'photos'} onClick={() => setView(view === 'list' ? 'photos' : 'list')}>{view === 'list' ? 'Show as photos' : 'Show as a list'}</button></div>
+        {view === 'photos' && !loading && <div className="shelf">{rows.map((p) => <a key={p.id} href={`#/products/${p.id}`}><Thumb p={p} size={150} /><b>{p.name}</b><span>{p.size}{p.price ? `, ${ugx(p.price)}` : ''}</span><span className={available(p) > 0 ? '' : 'warn-t'}>{available(p) > 0 ? `${num(available(p))} free to sell` : 'None in stock'}</span></a>)}</div>}
+        {view === 'list' && <Table rows={rows} loading={loading} to={(p) => `products/${p.id}`} empty={error ?? (q || cat ? 'Nothing matches.' : 'No products yet. Load the Nile Tropical list from Settings, or add one.')} cols={[{ h: 'Product', c: (p) => <span className="withthumb"><Thumb p={p} /><span>{p.name} {p.size}<span className="sub">{p.id}{p.active ? '' : ', not on sale'}</span></span></span> }, { h: 'Category', c: (p) => p.category, hide: true }, { h: 'Free to sell', num: true, c: (p) => <>{num(available(p))}<Level qty={available(p)} min={p.min} /></> }, { h: 'Reserved', num: true, c: (p) => (p.reserved ? num(p.reserved) : '') }, { h: 'In stock', num: true, c: (p) => num(p.qty) }, { h: 'Price', num: true, c: (p) => (p.price ? ugx(p.price) : <span className="warn-t">Not set</span>) }, ...(can('costs.view') ? [{ h: 'Value at cost', num: true, c: (p: Product) => ugx(p.value) }] : [])]} />}</Section>
       {add && <ProductForm cats={cats} onClose={() => setAdd(false)} />}
     </Page>
   );

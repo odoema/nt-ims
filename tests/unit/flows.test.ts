@@ -5,7 +5,7 @@ import type { AppUser } from '../../src/core/types';
 import { ALL_PERMS, ROLES } from '../../src/core/perms';
 import { addDays, addMonths, batchNumber, today } from '../../src/core/format';
 import { convert } from '../../src/core/units';
-import { decideAdjustment, saveMaterial, saveProduct, setPrices, submitAdjustment } from '../../src/core/flows/stock';
+import { decideAdjustment, saveMaterial, saveProduct, setPrices, submitAdjustment, addProductPhoto, changeProductPhoto } from '../../src/core/flows/stock';
 import { approvePurchase, createPurchase, receiveGoods, savePartner, testGoods } from '../../src/core/flows/purchasing';
 import { cancelProduction, finishProduction, inspectBatch, planProduction, saveFormula, scaleFormula, startProduction } from '../../src/core/flows/production';
 import { cancelOrder, createOrder, prepareDispatch, quickSale, recordPastDispatch, recordPayment, returnDispatch, reversePayment, sendDispatch, deliverDispatch } from '../../src/core/flows/sales';
@@ -13,6 +13,9 @@ import { countOutlet, outletSale, returnFromOutlet, sendToOutlet, undoOutletSale
 import { REPORTS, runReport } from '../../src/core/reports';
 import { importList, parseTable } from '../../src/core/importer';
 import { integrityCheck } from '../../src/core/integrity';
+import { costOf, priceFor } from '../../src/core/costing';
+import { saveCosting } from '../../src/core/flows/costing';
+import { deviceName, startVisit, touchVisit } from '../../src/core/flows/visits';
 import { buildDemo } from '../../src/demo/seed';
 
 const person = (role: string, uid = role): AppUser => ({ uid, email: `${uid}@x.ug`, name: uid, role, perms: role === 'admin' ? ALL_PERMS : ROLES[role].perms, active: true });
@@ -305,5 +308,56 @@ describe('controls', () => {
     const demo = await buildDemo();
     const issues = integrityCheck(await demo.list('materials'), await demo.list('products'), await demo.list('journals'), await demo.list('orders'));
     expect(issues).toEqual([]);
+  });
+});
+
+describe('costing, photos and visits', () => {
+  const l = (name: string, qty: number, unit: string, per: string, price: number, kind: 'raw' | 'pack' = 'raw') => ({ m: null, name, kind, qty, unit, per, price });
+  const base = { labour: 0, power: 0, transport: 0, other: 0, wholesale: 0, retail: 0 };
+  it('converts units, shares cost over good pieces only, and works out margin and markup', () => {
+    const c = costOf({ ...base, lines: [l('Sugar', 500, 'g', 'kg', 4000), l('Bottle', 10, 'pcs', 'pcs', 800, 'pack')], planned: 10, good: 8, labour: 5000, other: 1000, wholesale: 2000, retail: 3500 });
+    expect(c).toMatchObject({ raw: 2000, pack: 8000, extra: 6000, total: 16000, each: 2000, lost: 2, lostCost: 3200 });
+    expect(c.wholesale).toMatchObject({ profit: 0, margin: 0 });
+    expect(c.retail).toMatchObject({ profit: 1500, batch: 12000, markup: 0.75 });
+    expect(c.retail.margin).toBeCloseTo(0.42857, 4);
+    expect(priceFor(2000, 0.3)).toBe(2900);
+    expect(priceFor(2000, 1)).toBe(0);
+    expect(costOf({ ...base, lines: [], planned: 0, good: 0 })).toMatchObject({ total: 0, each: 0, lostCost: 0 });
+  });
+  it('saves a costing without touching stock or prices', async () => {
+    const before = await db.get('products/CREAM');
+    const v = { ...base, title: 'Trial', productId: 'CREAM', date: today(), paper: 0, notes: '', planned: 5, good: 5, lines: [l('Shea', 1, 'kg', 'kg', 10000)], retail: 5000 };
+    const no = await saveCosting(admin, v);
+    expect(await db.get(`costings/${no}`)).toMatchObject({ total: 10000, each: 2000 });
+    expect(await db.get('products/CREAM')).toEqual(before);
+    await expect(saveCosting(admin, { ...v, good: 0 })).rejects.toThrow(/good pieces/);
+    await expect(saveCosting(admin, { ...v, labour: -1 })).rejects.toThrow(/below zero/);
+    await expect(saveCosting(as('sales'), v)).rejects.toThrow(/not allowed/);
+    expect((await db.list('audit')).some((a) => a.ref === no && !a.summary.includes('10,000'))).toBe(true);
+  });
+  it('keeps the list picture in step with the first photo', async () => {
+    const add = (n: string) => addProductPhoto(admin, 'CREAM', { label: n, data: `data:image/jpeg;base64,${n}`, thumb: `data:image/jpeg;base64,t${n}` });
+    const a = await add('A'), b = await add('B');
+    expect(await db.get('products/CREAM')).toMatchObject({ thumb: 'data:image/jpeg;base64,tA', photos: [{ id: a, label: 'A' }, { id: b, label: 'B' }] });
+    await changeProductPhoto(admin, 'CREAM', b, { main: true, thumb: 'data:image/jpeg;base64,tB' });
+    expect(await db.get('products/CREAM')).toMatchObject({ thumb: 'data:image/jpeg;base64,tB', photos: [{ id: b }, { id: a }] });
+    await changeProductPhoto(admin, 'CREAM', a, { label: 'Back label', thumb: null });
+    await changeProductPhoto(admin, 'CREAM', a, { off: true, thumb: null });
+    expect(await db.get('products/CREAM')).toMatchObject({ thumb: 'data:image/jpeg;base64,tB', photos: [{ id: b }] });
+    await changeProductPhoto(admin, 'CREAM', b, { off: true, thumb: null });
+    expect(await db.get('products/CREAM')).toMatchObject({ thumb: null, photos: [] });
+    expect(await db.get(`attachments/${a}`)).toBeTruthy();
+    for (const n of 'CDEFGH') await add(n);
+    await expect(add('I')).rejects.toThrow(/up to 6/);
+    await expect(addProductPhoto(as('dispatch'), 'CREAM', { label: '', data: 'data:image/png;base64,A', thumb: '' })).rejects.toThrow(/not allowed/);
+  });
+  it('records a visit that only grows, and ends at sign-out', async () => {
+    const id = await startVisit(admin, { fresh: true, device: 'Mac, Safari', opened: ['Overview'], files: [] });
+    expect(await touchVisit(admin, id, { opened: ['Orders', 'Overview'], files: [{ at: 1, what: 'Report.xlsx' }] })).toBe(true);
+    expect(await touchVisit(admin, id, { opened: ['Dispatch'], files: [], out: true })).toBe(true);
+    expect(await touchVisit(admin, id, { opened: ['People'], files: [] })).toBe(false);
+    expect(await db.get(`visits/${id}`)).toMatchObject({ uid: 'admin', opened: ['Overview', 'Orders', 'Dispatch'], files: [{ what: 'Report.xlsx' }], out: true });
+    expect(deviceName('Mozilla/5.0 (Linux; Android 14; Infinix X6833B) AppleWebKit/537.36 Chrome/141.0 Mobile Safari/537.36')).toBe('Android phone, Chrome');
+    expect(deviceName('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/141.0 Safari/537.36 Edg/141.0')).toBe('Windows computer, Edge');
   });
 });

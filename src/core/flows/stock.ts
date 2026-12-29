@@ -56,6 +56,35 @@ export async function saveProduct(ctx: Ctx, id: string, isNew: boolean, v: Produ
   });
 }
 
+const MAX_PHOTOS = 6;
+/** The full picture is its own record. The product keeps the list, and a small copy of the first one. */
+export async function addProductPhoto(ctx: Ctx, id: string, v: { label: string; data: string; thumb: string }) {
+  need(ctx, 'products.edit', 'add product photos');
+  if (!v.data.startsWith('data:image/')) fail('Choose a picture file.');
+  if (v.data.length > 900_000 || v.thumb.length > 29_000) fail('The photo is too large. Take it again at a lower resolution.');
+  return act(ctx, async (t) => {
+    const p = await t.must<Product>(`products/${id}`, 'Product');
+    const photos = p.photos ?? [];
+    if (photos.length >= MAX_PHOTOS) fail(`A product can hold up to ${MAX_PHOTOS} photos. Take one off first.`);
+    const img = await t.next('IMG'), label = v.label.trim() || 'Product';
+    await t.create(`attachments/${img}`, { ref: id, of: 'product', kind: label, data: v.data });
+    t.update(`products/${id}`, { photos: [...photos, { id: img, label }], ...(photos.length ? {} : { thumb: v.thumb }) });
+    return { action: 'attach', entity: 'product', ref: id, summary: `Added a photo of ${p.name} ${p.size}: ${label}`, result: img };
+  });
+}
+/** Makes a photo the main one, renames it, or takes it off the product. The picture itself is never deleted. */
+export async function changeProductPhoto(ctx: Ctx, id: string, photo: string, v: { main?: boolean; off?: boolean; label?: string; thumb: string | null }) {
+  need(ctx, 'products.edit', 'change product photos');
+  return act(ctx, async (t) => {
+    const p = await t.must<Product>(`products/${id}`, 'Product');
+    const old = p.photos ?? [], it = old.find((x) => x.id === photo) ?? fail('That photo is no longer on this product.');
+    const rest = old.filter((x) => x.id !== photo), next = { id: it.id, label: v.label?.trim() || it.label };
+    const photos = v.off ? rest : v.main ? [next, ...rest] : old.map((x) => (x.id === photo ? next : x));
+    t.update(`products/${id}`, { photos, thumb: photos.length ? (photos[0].id === old[0].id ? p.thumb ?? null : v.thumb) : null });
+    return { action: 'update', entity: 'product', ref: id, summary: `${v.off ? 'Took a photo off' : v.main ? 'Changed the main photo of' : 'Renamed a photo of'} ${p.name} ${p.size}` };
+  });
+}
+
 /** Prices and minimums for several products in one step. */
 export async function setPrices(ctx: Ctx, rows: { id: string; price: number; min: number }[]) {
   need(ctx, 'products.edit', 'edit products');

@@ -8,10 +8,12 @@ import { SessionProvider, Toasts, useAction, useCan, useCol, useCompany, useRout
 import { buildAlerts, type Alert } from '../core/alerts';
 import type { Adjustment, Dispatch, Intake, Material, Order, Product, Production, Purchase } from '../core/types';
 import { Icon, Note, Sheet } from './kit';
+import { endVisit, useVisit } from './visit';
 import { SuggestProvider } from './suggest';
 import { Home } from './pages/Home';
 
 const pages = {
+  costing: lazy(() => import('./pages/Costing')), visits: lazy(() => import('./pages/Visits')),
   materials: lazy(() => import('./pages/Materials')), packaging: lazy(() => import('./pages/Materials')), purchases: lazy(() => import('./pages/Purchases')),
   quality: lazy(() => import('./pages/Quality')), formulas: lazy(() => import('./pages/Formulas')), production: lazy(() => import('./pages/Production')),
   products: lazy(() => import('./pages/Products')), orders: lazy(() => import('./pages/Orders')), dispatch: lazy(() => import('./pages/Dispatch')),
@@ -23,12 +25,12 @@ const NAV: { group: string; items: [key: PageKey | '', label: string, icon: stri
   { group: '', items: [['', 'Overview', 'home', []]] },
   { group: 'Make', items: [
     ['purchases', 'Purchases', 'purchases', ['purchases.view']], ['materials', 'Raw materials', 'materials', ['materials.view']], ['packaging', 'Packaging', 'pack', ['materials.view']],
-    ['formulas', 'Formulas', 'formulas', ['formulas.view']], ['production', 'Production', 'production', ['production.view']], ['quality', 'Quality', 'quality', ['qc.approve', 'materials.test']]] },
+    ['formulas', 'Formulas', 'formulas', ['formulas.view']], ['costing', 'Costing calculator', 'calc', ['costs.view']], ['production', 'Production', 'production', ['production.view']], ['quality', 'Quality', 'quality', ['qc.approve', 'materials.test']]] },
   { group: 'Sell', items: [
     ['products', 'Finished stock', 'products', ['products.view']], ['orders', 'Orders', 'orders', ['orders.view']], ['dispatch', 'Dispatch', 'dispatch', ['dispatch.view']], ['outlets', 'Outlets', 'outlets', ['dispatch.view']], ['partners', 'Contacts', 'partners', ['customers.view', 'suppliers.view']]] },
   { group: 'Check', items: [
     ['setup', 'Quick entry', 'plus', ['stock.adjust']], ['ledger', 'Stock movements', 'ledger', ['ledger.view', 'stock.adjust']], ['trace', 'Trace a batch', 'trace', ['production.view']], ['reports', 'Reports', 'reports', ['reports.view']]] },
-  { group: 'Manage', items: [['people', 'People', 'people', ['users.manage']], ['records', 'Old records', 'records', ['audit.view']], ['activity', 'Activity log', 'activity', ['audit.view']], ['settings', 'Settings', 'settings', ['settings.edit', 'backup.export']]] },
+  { group: 'Manage', items: [['people', 'People', 'people', ['users.manage']], ['records', 'Old records', 'records', ['audit.view']], ['visits', 'Sign-ins', 'door', ['audit.view']], ['activity', 'Activity log', 'activity', ['audit.view']], ['settings', 'Settings', 'settings', ['settings.edit', 'backup.export']]] },
 ];
 
 /** Everything the bell and the overview need, limited to what this person may see. */
@@ -42,7 +44,7 @@ export function useAlerts(): Alert[] {
 }
 
 function Shell() {
-  const { user, db, signOut } = useSession();
+  const { user, db, signOut: leave } = useSession();
   const can = useCan();
   const [page] = useRoute();
   const [menu, setMenu] = useState(false);
@@ -52,9 +54,11 @@ function Shell() {
   const urgent = alerts.filter((a) => a.level !== 'info').length;
   useEffect(() => { const f = () => setOnline(navigator.onLine); addEventListener('online', f); addEventListener('offline', f); return () => { removeEventListener('online', f); removeEventListener('offline', f); }; }, []);
   useEffect(() => setMenu(false), [page]);
+  const signOut = async () => { await endVisit(); leave(); };
   const groups = NAV.map((g) => ({ ...g, items: g.items.filter((i) => !i[3].length || i[3].some(can)) })).filter((g) => g.items.length);
   const flat = groups.flatMap((g) => g.items);
   const quality = alerts.filter((a) => a.group === 'Quality').length;
+  useVisit(flat.find((i) => i[0] === page)?.[1] ?? '');
   const Body = page ? pages[page as PageKey] : null;
   const allowed = !page || flat.some((i) => i[0] === page);
   const quick = [flat[0], ...['production', 'quality', 'products', 'orders', 'dispatch', 'materials'].map((k) => flat.find((i) => i[0] === k)).filter(Boolean).slice(0, 3)] as typeof flat;
@@ -132,6 +136,7 @@ function Gate({ live, user, access, onDemo }: { live: boolean; user: User | null
             </form>
             <div className="actions">{mode === 'in' ? <><button className="btn quiet small" onClick={() => swap('new')}>Create an account</button><button className="btn quiet small" onClick={() => swap('reset')}>Forgot password</button></> : <button className="btn quiet small" onClick={() => swap('in')}>Back to sign in</button>}</div>
           </>}
+        {live && <p className="about">NT-IMS keeps a record of sign-ins, the pages people open and the changes they make.</p>}
         <div className="or">or</div>
         <button className="btn" onClick={onDemo}>Look around the demo</button>
       </div>

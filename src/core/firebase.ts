@@ -6,6 +6,7 @@ import {
 import { doc, getDoc, initializeFirestore, onSnapshot, persistentLocalCache, persistentMultipleTabManager, serverTimestamp, setDoc, type Firestore } from 'firebase/firestore';
 import { FirestoreDb } from './db-firestore';
 import { UserError } from './engine';
+import { noteFile } from './note';
 import type { AppUser } from './types';
 
 let auth: Auth, fs: Firestore;
@@ -33,6 +34,8 @@ export async function connect(): Promise<boolean> {
 
 export const onUser = (cb: (u: User | null) => void) => onAuthStateChanged(auth, cb);
 export const leave = () => signOut(auth);
+/** When this person last typed a password or used the Google button on this device. */
+export const signedInAt = () => Date.parse(auth?.currentUser?.metadata.lastSignInTime ?? '') || 0;
 
 const say: Record<string, string> = {
   'auth/invalid-credential': 'The email or password is wrong.', 'auth/user-not-found': 'No account uses that email.', 'auth/wrong-password': 'The email or password is wrong.',
@@ -106,5 +109,7 @@ export async function saveToDrive(blob: Blob, name: string): Promise<string> {
   const body = new FormData();
   body.append('metadata', new Blob([JSON.stringify({ name, parents: [folder] })], { type: 'application/json' }));
   body.append('file', blob);
-  return (await call('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=webViewLink', { method: 'POST', body })).webViewLink;
+  const link = (await call('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=webViewLink', { method: 'POST', body })).webViewLink;
+  noteFile(`${name} to Google Drive`);
+  return link;
 }
