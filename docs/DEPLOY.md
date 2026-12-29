@@ -18,7 +18,7 @@ npx firebase deploy --only hosting,firestore --project nile-tropical-ims
 2. Create a Firestore database in production mode.
 3. In Authentication, switch on Google and Email/Password.
 4. Put the project id in `.firebaserc`, then deploy as above.
-5. Make the first administrator. In the Firestore console, add a document to the `invites` collection. Its id is the person's email in lower case. Fields: `email` (string), `name` (string), `role` (string, `admin`), `perms` (array holding every name in `src/core/perms.ts`).
+5. Make the first administrator, in Cloud Shell: `node tools/first-admin.mjs person@example.com "Full Name"`.
 6. That person signs in, opens Settings and loads the product list. Everyone else is added from the People page.
 
 ## Google Drive
