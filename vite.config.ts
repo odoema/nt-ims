@@ -12,8 +12,8 @@ export default defineConfig({
       workbox: {
         globPatterns: ['**/*.{js,css,html,woff2,png,svg}'],
         // Never needed here: other alphabets, store pictures, and parts of the PDF library this app does not call.
-        globIgnores: ['**/screens/**', '**/open-sans-{cyrillic,greek,hebrew,vietnamese,math,symbols}*', '**/html2canvas*', '**/purify*', '**/index.es-*'],
-        cleanupOutdatedCaches: true, clientsClaim: true,
+        globIgnores: ['**/screens/**', 'sw-takeover.js', '**/open-sans-{cyrillic,greek,hebrew,vietnamese,math,symbols}*', '**/html2canvas*', '**/purify*', '**/index.es-*'],
+        cleanupOutdatedCaches: true, clientsClaim: true, skipWaiting: true, importScripts: ['sw-takeover.js'],
         navigateFallbackDenylist: [/^\/__\//], maximumFileSizeToCacheInBytes: 4_000_000 },
       manifest: {
         name: 'NT-IMS, Nile Tropical', short_name: 'NT-IMS', description: 'Stock, production and dispatch for Nile Tropical Industries',

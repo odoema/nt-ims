@@ -49,37 +49,31 @@ export function InstallCard() {
     <div className="actions"><button type="button" className="btn quiet small" onClick={() => { setHide(true); try { localStorage.setItem(LATER, '1'); } catch { /* storage blocked */ } }}>Not now</button><InstallButton className="btn primary small" label="Install" /></div></div>;
 }
 
-let apply: (() => void) | null = null;
+let ready = false;
 const news = new Set<() => void>();
+const announce = () => { ready = true; news.forEach((n) => n()); };
 /** Looks for a new version when the app is opened, every half hour, and whenever someone comes back to it. */
 export async function watchUpdates() {
-  const { registerSW } = await import('virtual:pwa-register');
-  let reg: ServiceWorkerRegistration | undefined;
-  registerSW({
-    onNeedRefresh() {
-      apply = async () => {
-        // The new version takes over first, then the page reloads into it.
-        const r = reg ?? (await navigator.serviceWorker.getRegistration()), go = () => location.reload();
-        navigator.serviceWorker.addEventListener('controllerchange', go, { once: true });
-        if (r?.waiting) r.waiting.postMessage({ type: 'SKIP_WAITING' }); else go();
-        setTimeout(go, 4000);
-      };
-      news.forEach((n) => n());
-    },
-    onRegisteredSW(_url, r) {
-      if (!r) return;
-      reg = r;
-      let last = Date.now();
-      const look = () => { if (navigator.onLine && Date.now() - last > 60_000) { last = Date.now(); r.update().catch(() => {}); } };
-      setInterval(look, 30 * 60_000); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') look(); });
-    },
-    onRegisterError() { /* private windows and some in-app browsers refuse. The app still works online. */ },
+  const here = new URL(location.href);
+  if (here.searchParams.has('fresh')) { here.searchParams.delete('fresh'); history.replaceState(history.state, '', here.href.replace(/=(?=$|&|#)/g, '')); }
+  // A page of the old version asked for a file that no longer exists. Fetch the new version.
+  addEventListener('vite:preloadError', (e) => { if (!navigator.onLine) return; e.preventDefault(); location.reload(); });
+  if (!('serviceWorker' in navigator)) return;
+  navigator.serviceWorker.addEventListener('message', (e) => {
+    if (e.data?.type !== 'NT_NEW_VERSION') return;
+    e.ports[0]?.postMessage('shown'); // tells the worker not to reload this page
+    if (!first) announce();
   });
+  const first = !navigator.serviceWorker.controller; // the very first visit is already the newest version
+  const reg = await navigator.serviceWorker.register('sw.js', { scope: './', updateViaCache: 'none' });
+  let last = Date.now();
+  const look = () => { if (navigator.onLine && Date.now() - last > 60_000) { last = Date.now(); reg.update().catch(() => {}); } };
+  setInterval(look, 30 * 60_000); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') look(); });
 }
 /** Asks before reloading, so nobody loses a half-filled form. */
 export function UpdateBar() {
-  const [on, setOn] = useState(!!apply);
-  useEffect(() => { const f = () => setOn(true); news.add(f); if (apply) f(); return () => void news.delete(f); }, []);
+  const [on, setOn] = useState(ready);
+  useEffect(() => { const f = () => setOn(true); news.add(f); if (ready) f(); return () => void news.delete(f); }, []);
   if (!on) return null;
-  return <div className="update" role="status"><span>A new version of NT-IMS is ready.</span><button type="button" className="btn primary small" onClick={() => apply?.()}>Update now</button></div>;
+  return <div className="update" role="status"><span>A new version of NT-IMS is ready.</span><button type="button" className="btn primary small" onClick={() => location.reload()}>Update now</button></div>;
 }
