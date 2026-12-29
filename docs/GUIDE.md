@@ -58,7 +58,7 @@ Lists and reports have their own charts, worked out from the same rows as the ta
 
 ## Product photos
 
-Open a product in Finished stock and press **Add photo**. Take the front first: it becomes the main photo and shows in every list. Then add the back label. Each product holds up to six. **Show as photos** on Finished stock turns the list into a picture shelf. Anyone who may see products sees the photos. Taking a photo off hides it from the product; the picture itself is kept.
+Open a product in Finished stock and press **Add photo**. Take the front first: it becomes the main photo and shows in every list. Then add the back label. Each product holds up to six. **Show as photos** on Finished stock turns the list into a picture shelf. Anyone who may see products sees the photos. **Replace photo**, in the enlarged view, puts a better picture in the same place. Pictures are always shown whole, on an off-white background. For the best result, photograph the whole product, with space around it, on a plain light surface. Taking a photo off hides it from the product; the picture itself is kept.
 
 ## Costing calculator
 

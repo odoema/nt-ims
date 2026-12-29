@@ -123,13 +123,15 @@ export async function shrinkPhoto(file: File): Promise<string> {
   while (out.length > 400_000 && q > 0.3) out = c.toDataURL('image/jpeg', (q -= 0.12));
   return out;
 }
-/** A small square copy for lists. The middle of the picture is kept. */
+/** A small square copy for lists, with the whole picture in it. Any space at the sides is off-white. */
 export async function thumbnail(dataUrl: string): Promise<string> {
   const img = await createImageBitmap(await (await fetch(dataUrl)).blob());
-  const side = Math.min(img.width, img.height), c = document.createElement('canvas');
-  c.width = c.height = 160;
-  c.getContext('2d')!.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, 160, 160);
-  let q = 0.7, out = c.toDataURL('image/jpeg', q);
-  while (out.length > 28_000 && q > 0.2) out = c.toDataURL('image/jpeg', (q -= 0.15));
+  const N = 280, k = N / Math.max(img.width, img.height), w = img.width * k, h = img.height * k, c = document.createElement('canvas');
+  c.width = c.height = N;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#f6f5f1'; g.fillRect(0, 0, N, N); g.imageSmoothingQuality = 'high';
+  g.drawImage(img, (N - w) / 2, (N - h) / 2, w, h);
+  let q = 0.8, out = c.toDataURL('image/jpeg', q);
+  while (out.length > 28_000 && q > 0.2) out = c.toDataURL('image/jpeg', (q -= 0.1));
   return out;
 }

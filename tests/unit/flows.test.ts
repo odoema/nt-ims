@@ -347,6 +347,13 @@ describe('costing, photos and visits', () => {
     await changeProductPhoto(admin, 'CREAM', b, { off: true, thumb: null });
     expect(await db.get('products/CREAM')).toMatchObject({ thumb: null, photos: [] });
     expect(await db.get(`attachments/${a}`)).toBeTruthy();
+    const c = await add('X'), e = await add('Y');
+    const n = await addProductPhoto(admin, 'CREAM', { label: 'Front', data: 'data:image/jpeg;base64,N', thumb: 'data:image/jpeg;base64,tN', instead: c });
+    expect(await db.get('products/CREAM')).toMatchObject({ thumb: 'data:image/jpeg;base64,tN', photos: [{ id: n, label: 'Front' }, { id: e }] });
+    const m = await addProductPhoto(admin, 'CREAM', { label: 'Back', data: 'data:image/jpeg;base64,M', thumb: 'data:image/jpeg;base64,tM', instead: e });
+    expect(await db.get('products/CREAM')).toMatchObject({ thumb: 'data:image/jpeg;base64,tN', photos: [{ id: n }, { id: m }] });
+    await expect(addProductPhoto(admin, 'CREAM', { label: '', data: 'data:image/jpeg;base64,Z', thumb: '', instead: c })).rejects.toThrow(/no longer/);
+    for (const x of [n, m]) await changeProductPhoto(admin, 'CREAM', x, { off: true, thumb: null });
     for (const n of 'CDEFGH') await add(n);
     await expect(add('I')).rejects.toThrow(/up to 6/);
     await expect(addProductPhoto(as('dispatch'), 'CREAM', { label: '', data: 'data:image/png;base64,A', thumb: '' })).rejects.toThrow(/not allowed/);

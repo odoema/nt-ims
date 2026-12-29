@@ -57,19 +57,22 @@ export async function saveProduct(ctx: Ctx, id: string, isNew: boolean, v: Produ
 }
 
 const MAX_PHOTOS = 6;
-/** The full picture is its own record. The product keeps the list, and a small copy of the first one. */
-export async function addProductPhoto(ctx: Ctx, id: string, v: { label: string; data: string; thumb: string }) {
+/** The full picture is its own record. The product keeps the list, and a small copy of the first one.
+ *  With `instead`, the new picture takes the place of an old one, which stays on record but is no longer shown. */
+export async function addProductPhoto(ctx: Ctx, id: string, v: { label: string; data: string; thumb: string; instead?: string }) {
   need(ctx, 'products.edit', 'add product photos');
   if (!v.data.startsWith('data:image/')) fail('Choose a picture file.');
   if (v.data.length > 900_000 || v.thumb.length > 29_000) fail('The photo is too large. Take it again at a lower resolution.');
   return act(ctx, async (t) => {
     const p = await t.must<Product>(`products/${id}`, 'Product');
     const photos = p.photos ?? [];
-    if (photos.length >= MAX_PHOTOS) fail(`A product can hold up to ${MAX_PHOTOS} photos. Take one off first.`);
+    const at = v.instead ? photos.findIndex((x) => x.id === v.instead) : -1;
+    if (v.instead && at < 0) fail('That photo is no longer on this product.');
+    if (at < 0 && photos.length >= MAX_PHOTOS) fail(`A product can hold up to ${MAX_PHOTOS} photos. Take one off first.`);
     const img = await t.next('IMG'), label = v.label.trim() || 'Product';
     await t.create(`attachments/${img}`, { ref: id, of: 'product', kind: label, data: v.data });
-    t.update(`products/${id}`, { photos: [...photos, { id: img, label }], ...(photos.length ? {} : { thumb: v.thumb }) });
-    return { action: 'attach', entity: 'product', ref: id, summary: `Added a photo of ${`${p.name} ${p.size}`.trim()}: ${label}`, result: img };
+    t.update(`products/${id}`, { photos: at < 0 ? [...photos, { id: img, label }] : photos.map((x, i) => (i === at ? { id: img, label } : x)), ...(!photos.length || at === 0 ? { thumb: v.thumb } : {}) });
+    return { action: 'attach', entity: 'product', ref: id, summary: `${at < 0 ? 'Added' : 'Replaced'} a photo of ${`${p.name} ${p.size}`.trim()}: ${label}`, result: img };
   });
 }
 /** Makes a photo the main one, renames it, or takes it off the product. The picture itself is never deleted. */
