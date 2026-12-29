@@ -40,12 +40,12 @@ function Count({ kind, draft, set }: { kind: 'raw' | 'pack' | 'product'; draft: 
   });
   return (
     <Section>
-      <p>Enter what is on the shelf today. Leave a line empty if there is none. Each item can be done once here. After that, use <b>Count or adjust</b> on the item.</p>
+      <p style={{ paddingTop: 16 }}>Enter what is on the shelf today. Leave a line empty if there is none. Each item can be done once here. After that, use <b>Count or adjust</b> on the item.</p>
       <div className="toolbar"><Search value={q} onChange={setQ} placeholder="Search name or code" /><span>{num(items.filter((x) => x.has).length)} of {num(items.length)} counted</span></div>
       <div className="table-wrap keep"><table className="quick"><thead><tr><th>Item</th><th className="num">On the shelf</th><th className="num">Cost each (UGX)</th><th>Expires</th></tr></thead><tbody>
         {rows.map((x, i) => <tr key={x.id}><td>{x.name}<span className="sub">{i === 0 || rows[i - 1].group !== x.group ? x.group : x.id}</span></td>
           {x.has ? <><td className="num">{num(x.qty)} {x.unit}</td><td colSpan={2}>Counted</td></> : waiting.has(x.id) ? <td colSpan={3}>Waiting for approval</td>
-            : <><td><span className="unit"><Num label={`${x.name}, on the shelf`} value={draft[x.id]?.qty ?? 0} onChange={(qty) => up(x.id, { qty })} /><i>{x.unit}</i></span></td><td><Num label={`${x.name}, cost each`} value={costOf(x)} onChange={(cost) => up(x.id, { cost })} /></td><td><input type="date" aria-label={`${x.name}, expiry date`} min={today()} value={draft[x.id]?.exp ?? ''} onChange={(e) => up(x.id, { exp: e.target.value })} /></td></>}</tr>)}
+            : <><td data-h="On the shelf"><span className="unit"><Num label={`${x.name}, on the shelf`} value={draft[x.id]?.qty ?? 0} onChange={(qty) => up(x.id, { qty })} /><i>{x.unit}</i></span></td><td data-h="Cost each (UGX)"><Num label={`${x.name}, cost each`} value={costOf(x)} onChange={(cost) => up(x.id, { cost })} /></td><td data-h="Expires"><input type="date" aria-label={`${x.name}, expiry date`} min={today()} value={draft[x.id]?.exp ?? ''} onChange={(e) => up(x.id, { exp: e.target.value })} /></td></>}</tr>)}
       </tbody></table></div>
       <div className="pad savebar">
         {!!free.length && <Note tone="warn">No cost for {free.slice(0, 3).map((x) => x.name).join(', ')}{free.length > 3 ? ` and ${free.length - 3} more` : ''}. Stock value and profit will be wrong for these until they run out. Enter your best estimate.</Note>}
@@ -77,10 +77,10 @@ function Prices({ draft, set }: { draft: Draft; set: (d: Draft | ((d: Draft) => 
   });
   return (
     <Section>
-      <p>The selling price fills in by itself on every order and sale. You are alerted when stock falls to the minimum.</p>
+      <p style={{ paddingTop: 16 }}>The selling price fills in by itself on every order and sale. You are alerted when stock falls to the minimum.</p>
       <div className="toolbar"><Search value={q} onChange={setQ} placeholder="Search name or code" /><span>{num(items.filter((p) => p.price).length)} of {num(items.length)} have a price</span></div>
       <div className="table-wrap keep"><table className="quick"><thead><tr><th>Product</th><th className="num">Now</th><th className="num">Selling price (UGX)</th><th className="num">Minimum stock</th></tr></thead><tbody>
-        {rows.map((p, i) => <tr key={p.id}><td>{p.name} {p.size}<span className="sub">{i === 0 || rows[i - 1].category !== p.category ? p.category : p.id}</span></td><td className="num">{p.price ? ugx(p.price) : 'Not set'}</td><td><Num label={`${p.name} ${p.size}, price`} value={draft[p.id]?.price ?? p.price} onChange={(price) => up(p.id, { price })} /></td><td><Num label={`${p.name} ${p.size}, minimum`} value={draft[p.id]?.min ?? p.min} onChange={(min) => up(p.id, { min })} /></td></tr>)}
+        {rows.map((p, i) => <tr key={p.id}><td>{p.name} {p.size}<span className="sub">{i === 0 || rows[i - 1].category !== p.category ? p.category : p.id}</span></td><td data-h="Now">{p.price ? ugx(p.price) : 'Not set'}</td><td data-h="Selling price"><Num label={`${p.name} ${p.size}, price`} value={draft[p.id]?.price ?? p.price} onChange={(price) => up(p.id, { price })} /></td><td data-h="Minimum"><Num label={`${p.name} ${p.size}, minimum`} value={draft[p.id]?.min ?? p.min} onChange={(min) => up(p.id, { min })} /></td></tr>)}
       </tbody></table></div>
       <div className="pad savebar">{error && <Note tone="bad">{error}</Note>}{done && <Note>{done}</Note>}<button className="btn primary" disabled={busy || !changed.length} onClick={save}>{busy ? 'Saving' : changed.length ? `Save ${num(changed.length)} ${changed.length === 1 ? 'change' : 'changes'}` : 'No changes yet'}</button></div>
     </Section>
